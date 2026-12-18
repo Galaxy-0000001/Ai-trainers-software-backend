@@ -9,7 +9,21 @@ const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const app = express();
 
 app.use(helmet());
-app.use(cors({ origin: corsOrigin.split(',').map((origin) => origin.trim()) }));
+// Browsers send only scheme + host as Origin, so reduce each entry to that.
+// "https://galaxyscript.me/Ai-trainers-software/" -> "https://galaxyscript.me"
+const allowedOrigins = corsOrigin
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean)
+  .map((origin) => {
+    try {
+      return new URL(origin).origin;
+    } catch {
+      return origin;
+    }
+  });
+
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan('dev'));
 
