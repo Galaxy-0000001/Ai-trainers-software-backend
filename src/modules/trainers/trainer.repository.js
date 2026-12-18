@@ -1,0 +1,90 @@
+/** SQL for the `trainers` table. Converts snake_case rows to camelCase objects. */
+const { pool } = require('../../config/db');
+
+function toTrainer(row) {
+  return {
+    id: row.id,
+    trainerCode: row.trainer_code,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    role: row.role,
+    status: row.status,
+    referralName: row.referral_name,
+    linkedinId: row.linkedin_id,
+    description: row.description,
+    optional1: row.optional_1,
+    optional2: row.optional_2,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toColumns(trainer) {
+  return [
+    trainer.trainerCode,
+    trainer.name,
+    trainer.email,
+    trainer.phone,
+    trainer.role,
+    trainer.status,
+    trainer.referralName,
+    trainer.linkedinId,
+    trainer.description,
+    trainer.optional1,
+    trainer.optional2,
+  ];
+}
+
+async function findAll({ search, status } = {}) {
+  const conditions = [];
+  const params = [];
+
+  if (search) {
+    const like = `%${search}%`;
+    conditions.push('(trainer_code LIKE ? OR name LIKE ? OR phone LIKE ? OR email LIKE ?)');
+    params.push(like, like, like, like);
+  }
+  if (status) {
+    conditions.push('status = ?');
+    params.push(status);
+  }
+
+  const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
+  const sql = `SELECT * FROM trainers${where} ORDER BY created_at DESC`;
+  const [rows] = await pool.query(sql, params);
+  return rows.map(toTrainer);
+}
+
+async function findById(id, db = pool) {
+  const [rows] = await db.query('SELECT * FROM trainers WHERE id = ?', [id]);
+  return rows[0] ? toTrainer(rows[0]) : null;
+}
+
+async function create(trainer, db = pool) {
+  const [result] = await db.query(
+    `INSERT INTO trainers
+       (trainer_code, name, email, phone, role, status, referral_name, linkedin_id,
+        description, optional_1, optional_2)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    toColumns(trainer),
+  );
+  return result.insertId;
+}
+
+async function update(id, trainer, db = pool) {
+  await db.query(
+    `UPDATE trainers SET
+       trainer_code = ?, name = ?, email = ?, phone = ?, role = ?, status = ?,
+       referral_name = ?, linkedin_id = ?, description = ?, optional_1 = ?, optional_2 = ?
+     WHERE id = ?`,
+    [...toColumns(trainer), id],
+  );
+}
+
+async function remove(id) {
+  const [result] = await pool.query('DELETE FROM trainers WHERE id = ?', [id]);
+  return result.affectedRows > 0;
+}
+
+module.exports = { findAll, findById, create, update, remove };

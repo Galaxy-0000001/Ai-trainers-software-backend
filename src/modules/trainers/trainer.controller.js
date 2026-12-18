@@ -1,0 +1,34 @@
+/** HTTP layer: reads the request, calls the service, sends the response. */
+const trainerService = require('./trainer.service');
+const { TRAINER_STATUSES } = require('../../utils/constants');
+
+async function list(req, res) {
+  const { search, status } = req.query;
+  const trainers = await trainerService.listTrainers({
+    search: search?.trim(),
+    status: TRAINER_STATUSES.includes(status) ? status : undefined,
+  });
+  res.json(trainers);
+}
+
+async function getOne(req, res) {
+  const trainer = await trainerService.getTrainer(Number(req.params.trainerId));
+  res.json(trainer);
+}
+
+async function create(req, res) {
+  const trainer = await trainerService.createTrainer(req.body);
+  res.status(201).json(trainer);
+}
+
+async function update(req, res) {
+  const trainer = await trainerService.updateTrainer(Number(req.params.trainerId), req.body);
+  res.json(trainer);
+}
+
+async function remove(req, res) {
+  await trainerService.deleteTrainer(Number(req.params.trainerId));
+  res.status(204).end();
+}
+
+module.exports = { list, getOne, create, update, remove };

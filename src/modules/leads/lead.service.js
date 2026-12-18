@@ -1,0 +1,52 @@
+/**
+ * Leads are people who may become trainers.
+ * Converting a lead creates a trainer (from the full trainer form)
+ * and links the lead to it, in one transaction.
+ */
+const { withTransaction } = require('../../config/db');
+const AppError = require('../../utils/AppError');
+const trainerService = require('../trainers/trainer.service');
+const leadRepository = require('./lead.repository');
+
+async function listLeads(filters) {
+  return leadRepository.findAll(filters);
+}
+
+async function getLead(id) {
+  const lead = await leadRepository.findById(id);
+  if (!lead) throw AppError.notFound('Lead not found');
+  return lead;
+}
+
+async function createLead(input) {
+  const id = await leadRepository.create(input);
+  return getLead(id);
+}
+
+async function updateLead(id, input) {
+  await getLead(id);
+  await leadRepository.update(id, input);
+  return getLead(id);
+}
+
+async function deleteLead(id) {
+  await getLead(id);
+  await leadRepository.remove(id);
+}
+
+/** Creates a trainer from the lead. `trainerInput` is the full trainer form. */
+async function convertLead(id, trainerInput) {
+  const trainerId = await withTransaction(async (db) => {
+    const lead = await leadRepository.findById(id, db, { forUpdate: true });
+    if (!lead) throw AppError.notFound('Lead not found');
+    if (lead.isConverted) throw new AppError(409, 'This lead has already been converted to a trainer');
+
+    const newTrainerId = await trainerService.insertTrainer(db, trainerInput);
+    await leadRepository.markConverted(db, id, newTrainerId);
+    return newTrainerId;
+  });
+
+  return trainerService.getTrainer(trainerId);
+}
+
+module.exports = { listLeads, getLead, createLead, updateLead, deleteLead, convertLead };
