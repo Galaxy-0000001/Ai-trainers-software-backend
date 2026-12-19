@@ -1,173 +1,144 @@
+/**
+ * Projects and their weekly entries.
+ * Each entry is one week: tasks completed, tasks paid and amount paid THAT week.
+ * The project's totals are the sum of its weeks (kept in the projects row by syncTotals).
+ */
 const AppError = require('../../utils/AppError');
-const { ROLES } = require('../../utils/constants');
-const { toBothCurrencies, updateRunningTotal } = require('../../utils/currency');
-const { getUsdInrRate } = require('../rates/rate.service');
 const projectRepository = require('./project.repository');
 
-const EMPTY = { tasksCompleted: 0, tasksPaid: 0, amountReceived: 0, amountReceivedUsd: 0 };
-
-/** Projects, each with its totals, unpaid tasks and full update history. */
+/** Projects, each with its totals, unpaid tasks and weeks. */
 async function listProjects(trainerId) {
   const projects = await projectRepository.findByTrainer(trainerId);
   const updates = await projectRepository.findUpdates(projects.map((project) => project.id));
-  return projects.map((project) => withHistory(project, updates.filter((u) => u.projectId === project.id)));
+  const result = projects.map((project) => withWeeks(project, updates.filter((u) => u.projectId === project.id)));
+
+  // Stored totals that no longer match the weeks (older data) are corrected, so the dashboard agrees too
+  const stale = result.filter((project, index) => {
+    const stored = projects[index];
+    return (
+      stored.tasksCompleted !== project.tasksCompleted ||
+      stored.tasksPaid !== project.tasksPaid ||
+      stored.amountReceived !== project.amountReceived
+    );
+  });
+  await Promise.all(stale.map((project) => projectRepository.syncTotals(project.id)));
+  return result;
 }
 
 /**
- * history: newest first. Each entry has its number (1 = first entry) and how
- * much it added compared to the entry before it (+50 tasks, +₹50,000 ...).
+ * history: newest first. Each week has its number (1 = first week), its own
+ * numbers, and the running totals up to and including that week.
  */
-function withHistory(project, updates) {
-  const history = updates.map((update, index) => {
-    const before = updates[index - 1];
-    const change = (key) => {
-      if (!before) return update[key];
-      if (update[key] === null || before[key] === null) return null;
-      return Math.round((update[key] - before[key]) * 100) / 100;
-    };
+function withWeeks(project, updates) {
+  const running = { tasksCompleted: 0, tasksPaid: 0, amountInr: 0, amountUsd: 0 };
+  const history = updates.map((week, index) => {
+    running.tasksCompleted += week.tasksCompleted;
+    running.tasksPaid += week.tasksPaid;
+    running.amountInr = round2(running.amountInr + week.amountInr);
+    running.amountUsd = round2(running.amountUsd + (week.amountUsd ?? 0));
     return {
-      ...update,
+      ...week,
       number: index + 1,
-      unpaidTasks: Math.max(0, update.tasksCompleted - update.tasksPaid),
-      change: {
-        tasksCompleted: change('tasksCompleted'),
-        tasksPaid: change('tasksPaid'),
-        amountInr: change('amountInr'),
-        amountUsd: change('amountUsd'),
-      },
+      totals: { ...running, unpaidTasks: Math.max(0, running.tasksCompleted - running.tasksPaid) },
     };
   });
 
+  // Project totals = the sum of every week entered
   return {
     ...project,
-    unpaidTasks: Math.max(0, project.tasksCompleted - project.tasksPaid),
+    tasksCompleted: running.tasksCompleted,
+    tasksPaid: running.tasksPaid,
+    amountReceived: running.amountInr,
+    amountReceivedUsd: running.amountUsd,
+    unpaidTasks: Math.max(0, running.tasksCompleted - running.tasksPaid),
     history: history.reverse(),
   };
 }
 
-/** The new totals in INR + USD. Only the amount added since `previous` is converted at today's rate. */
-function newTotals(previous, input, rate) {
-  const { inr, usd } = updateRunningTotal(
-    { inr: previous.amountReceived, usd: previous.amountReceivedUsd },
-    input.amountReceived,
-    input.amountCurrency,
-    rate,
-  );
+const round2 = (value) => Math.round(value * 100) / 100;
+
+/** One week's input -> the row to store. Both amounts are typed in. */
+function toWeek(input) {
   return {
     tasksCompleted: input.tasksCompleted,
     tasksPaid: input.tasksPaid,
-    amountInr: inr,
-    amountUsd: usd,
-    amountCurrency: input.amountCurrency,
+    amountInr: input.amountInr,
+    amountUsd: input.amountUsd,
+    amountCurrency: 'USD',
   };
 }
 
-function numbersChanged(project, totals) {
-  return (
-    project.tasksCompleted !== totals.tasksCompleted ||
-    project.tasksPaid !== totals.tasksPaid ||
-    project.amountReceived !== totals.amountInr ||
-    project.amountReceivedUsd !== totals.amountUsd
-  );
-}
+/** The rate the two amounts imply (INR per 1 USD), kept for reference. */
+const rateOf = (input) => (input.amountUsd > 0 ? Math.round((input.amountInr / input.amountUsd) * 10000) / 10000 : null);
 
-async function addProject(trainerId, input, user) {
-  const { usdInr } = await getUsdInrRate();
-  const totals = newTotals(EMPTY, input, usdInr);
-  const projectId = await projectRepository.create(trainerId, input, totals);
-  await projectRepository.addUpdate(projectId, totals, usdInr, user.role);
-  return findWithHistory(trainerId, projectId);
-}
-
-async function updateProject(trainerId, projectId, input, user) {
-  const project = await findOrFail(trainerId, projectId);
-  const { usdInr } = await getUsdInrRate();
-  const totals = newTotals(project, input, usdInr);
-  await projectRepository.update(projectId, input, totals);
-  if (numbersChanged(project, totals)) await projectRepository.addUpdate(projectId, totals, usdInr, user.role);
-  return findWithHistory(trainerId, projectId);
-}
+const hasNumbers = (input) =>
+  input.tasksCompleted > 0 || input.tasksPaid > 0 || input.amountUsd > 0 || input.amountInr > 0;
 
 /**
- * Sets new totals for tasks and amount, and records them as a new history row.
- * Rule: a trainer can only increase them. Lowering a number needs an admin.
+ * Paid tasks can never be more than completed tasks over the whole project.
+ * Checked before saving: the project's totals with `removed` taken out and `added` put in.
  */
-async function updateProgress(trainerId, projectId, input, user) {
-  const project = await findOrFail(trainerId, projectId);
-
-  if (user.role === ROLES.TRAINER) {
-    const currentAmount = input.amountCurrency === 'USD' ? project.amountReceivedUsd : project.amountReceived;
-    const checks = [
-      ['Tasks completed', input.tasksCompleted, project.tasksCompleted],
-      ['Paid tasks', input.tasksPaid, project.tasksPaid],
-      ['Total paid amount', input.amountReceived, currentAmount ?? 0],
-    ];
-    for (const [label, next, current] of checks) {
-      if (next < current) {
-        throw AppError.forbidden(
-          `${label} cannot go down (currently ${current}). Please contact the admin to lower it.`,
-        );
-      }
-    }
+function checkTotals(project, { removed, added }) {
+  const completed = project.tasksCompleted - (removed?.tasksCompleted ?? 0) + (added?.tasksCompleted ?? 0);
+  const paid = project.tasksPaid - (removed?.tasksPaid ?? 0) + (added?.tasksPaid ?? 0);
+  if (paid > completed) {
+    throw AppError.badRequest(
+      `Paid tasks (${paid}) would be more than completed tasks (${completed}) for this project`,
+    );
   }
-
-  const { usdInr } = await getUsdInrRate();
-  const totals = newTotals(project, input, usdInr);
-  if (!numbersChanged(project, totals)) throw AppError.badRequest('Nothing changed. Enter the new totals.');
-
-  await projectRepository.updateProgress(projectId, totals);
-  await projectRepository.addUpdate(projectId, totals, usdInr, user.role);
-  return findWithHistory(trainerId, projectId);
 }
 
-/**
- * Admin: correct one entry in a project's history. The entry keeps the rate it
- * was saved with. The project's totals always follow its newest entry.
- */
-async function updateEntry(trainerId, projectId, entryId, input) {
+/** New project. If week numbers are given they become its 1st week. */
+async function addProject(trainerId, input, user) {
+  if (input.tasksPaid > input.tasksCompleted) {
+    throw AppError.badRequest('Paid tasks cannot be more than completed tasks');
+  }
+  const projectId = await projectRepository.create(trainerId, input);
+  if (hasNumbers(input)) {
+    await projectRepository.addUpdate(projectId, toWeek(input), rateOf(input), user.role);
+    await projectRepository.syncTotals(projectId);
+  }
+  return findWithWeeks(trainerId, projectId);
+}
+
+/** Admin: name, platform, status, start date, notes. */
+async function updateProject(trainerId, projectId, input) {
   await findOrFail(trainerId, projectId);
-  const entry = await findEntryOrFail(projectId, entryId);
-  const rate = entry.exchangeRate ?? (await getUsdInrRate()).usdInr;
-  const { inr, usd } = toBothCurrencies(input.amountReceived, input.amountCurrency, rate);
-  await projectRepository.editUpdate(
-    entryId,
-    {
-      tasksCompleted: input.tasksCompleted,
-      tasksPaid: input.tasksPaid,
-      amountInr: inr,
-      amountUsd: usd,
-      amountCurrency: input.amountCurrency,
-    },
-    rate,
-  );
-  await syncTotalsWithLatestEntry(projectId);
-  return findWithHistory(trainerId, projectId);
+  await projectRepository.update(projectId, input);
+  return findWithWeeks(trainerId, projectId);
 }
 
-/** Admin: remove one entry. The project's totals go back to the entry before it. */
-async function deleteEntry(trainerId, projectId, entryId) {
-  await findOrFail(trainerId, projectId);
-  await findEntryOrFail(projectId, entryId);
-  await projectRepository.removeUpdate(entryId);
-  await syncTotalsWithLatestEntry(projectId);
-  return findWithHistory(trainerId, projectId);
+/** Admin or trainer: add the next week. */
+async function addWeek(trainerId, projectId, input, user) {
+  const project = await findOrFail(trainerId, projectId);
+  if (!hasNumbers(input)) throw AppError.badRequest('Enter at least one number for this week');
+  checkTotals(project, { added: input });
+
+  await projectRepository.addUpdate(projectId, toWeek(input), rateOf(input), user.role);
+  await projectRepository.syncTotals(projectId);
+  return findWithWeeks(trainerId, projectId);
 }
 
-async function syncTotalsWithLatestEntry(projectId) {
-  const latest = await projectRepository.latestUpdate(projectId);
-  await projectRepository.updateProgress(projectId, {
-    tasksCompleted: latest?.tasksCompleted ?? 0,
-    tasksPaid: latest?.tasksPaid ?? 0,
-    amountInr: latest?.amountInr ?? 0,
-    amountUsd: latest ? latest.amountUsd : 0,
-    amountCurrency: latest?.amountCurrency ?? 'INR',
-  });
+/** Admin: correct one week. */
+async function updateWeek(trainerId, projectId, weekId, input) {
+  const project = await findOrFail(trainerId, projectId);
+  const week = await findWeekOrFail(projectId, weekId);
+  checkTotals(project, { removed: week, added: input });
+
+  await projectRepository.editUpdate(weekId, toWeek(input), rateOf(input));
+  await projectRepository.syncTotals(projectId);
+  return findWithWeeks(trainerId, projectId);
 }
 
-async function findEntryOrFail(projectId, entryId) {
-  const entry = await projectRepository.findUpdate(projectId, entryId);
-  if (!entry) throw AppError.notFound('Entry not found');
-  return entry;
+/** Admin: remove one week; the totals drop by its numbers. */
+async function deleteWeek(trainerId, projectId, weekId) {
+  const project = await findOrFail(trainerId, projectId);
+  const week = await findWeekOrFail(projectId, weekId);
+  checkTotals(project, { removed: week });
+
+  await projectRepository.removeUpdate(weekId);
+  await projectRepository.syncTotals(projectId);
+  return findWithWeeks(trainerId, projectId);
 }
 
 async function deleteProject(trainerId, projectId) {
@@ -175,9 +146,15 @@ async function deleteProject(trainerId, projectId) {
   await projectRepository.remove(projectId);
 }
 
-async function findWithHistory(trainerId, projectId) {
+async function findWithWeeks(trainerId, projectId) {
   const project = await projectRepository.findById(trainerId, projectId);
-  return withHistory(project, await projectRepository.findUpdates([projectId]));
+  return withWeeks(project, await projectRepository.findUpdates([projectId]));
+}
+
+async function findWeekOrFail(projectId, weekId) {
+  const week = await projectRepository.findUpdate(projectId, weekId);
+  if (!week) throw AppError.notFound('Week entry not found');
+  return week;
 }
 
 async function findOrFail(trainerId, projectId) {
@@ -190,8 +167,8 @@ module.exports = {
   listProjects,
   addProject,
   updateProject,
-  updateProgress,
-  updateEntry,
-  deleteEntry,
+  addWeek,
+  updateWeek,
+  deleteWeek,
   deleteProject,
 };

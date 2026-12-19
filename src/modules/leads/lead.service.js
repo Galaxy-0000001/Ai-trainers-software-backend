@@ -3,6 +3,7 @@
  * Converting a lead creates a trainer (from the full trainer form)
  * and links the lead to it, in one transaction.
  */
+const bcrypt = require('bcryptjs');
 const { withTransaction } = require('../../config/db');
 const AppError = require('../../utils/AppError');
 const trainerService = require('../trainers/trainer.service');
@@ -18,14 +19,17 @@ async function getLead(id) {
   return lead;
 }
 
+const hashPassword = (password) => (password ? bcrypt.hash(password, 10) : null);
+
 async function createLead(input) {
-  const id = await leadRepository.create(input);
+  const id = await leadRepository.create(input, await hashPassword(input.password));
   return getLead(id);
 }
 
+/** An empty password keeps the lead's current one. */
 async function updateLead(id, input) {
   await getLead(id);
-  await leadRepository.update(id, input);
+  await leadRepository.update(id, input, await hashPassword(input.password));
   return getLead(id);
 }
 

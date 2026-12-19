@@ -1,4 +1,7 @@
-/** SQL for the `projects` table and its `project_updates` history. */
+/**
+ * SQL for `projects` and its weekly entries (`project_updates`).
+ * Each entry holds one week's numbers; the project's totals are their sum.
+ */
 const { pool } = require('../../config/db');
 
 const nullableNumber = (value) => (value === null || value === undefined ? null : Number(value));
@@ -63,7 +66,7 @@ async function findUpdates(projectIds) {
   return rows.map(toUpdate);
 }
 
-/** `totals`: { tasksCompleted, tasksPaid, amountInr, amountUsd, amountCurrency } */
+/** { tasksCompleted, tasksPaid, amountInr, amountUsd, amountCurrency } in column order */
 const totalValues = (totals) => [
   totals.tasksCompleted,
   totals.tasksPaid,
@@ -72,52 +75,52 @@ const totalValues = (totals) => [
   totals.amountCurrency,
 ];
 
-async function create(trainerId, project, totals) {
+async function create(trainerId, project) {
   const [result] = await pool.query(
-    `INSERT INTO projects
-       (trainer_id, project_name, platform, status, started_on, notes,
-        tasks_completed, tasks_paid, amount_received, amount_received_usd, amount_currency)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      trainerId,
-      project.projectName,
-      project.platform,
-      project.status,
-      project.startedOn,
-      project.notes,
-      ...totalValues(totals),
-    ],
+    `INSERT INTO projects (trainer_id, project_name, platform, status, started_on, notes)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [trainerId, project.projectName, project.platform, project.status, project.startedOn, project.notes],
   );
   return result.insertId;
 }
 
-async function update(projectId, project, totals) {
+async function update(projectId, project) {
   await pool.query(
-    `UPDATE projects SET
-       project_name = ?, platform = ?, status = ?, started_on = ?, notes = ?,
-       tasks_completed = ?, tasks_paid = ?, amount_received = ?, amount_received_usd = ?, amount_currency = ?
-     WHERE id = ?`,
-    [project.projectName, project.platform, project.status, project.startedOn, project.notes, ...totalValues(totals), projectId],
+    'UPDATE projects SET project_name = ?, platform = ?, status = ?, started_on = ?, notes = ? WHERE id = ?',
+    [project.projectName, project.platform, project.status, project.startedOn, project.notes, projectId],
   );
 }
 
-async function updateProgress(projectId, totals) {
+/** Sets the project's totals to the sum of all its weeks. */
+async function syncTotals(projectId) {
   await pool.query(
-    `UPDATE projects SET
-       tasks_completed = ?, tasks_paid = ?, amount_received = ?, amount_received_usd = ?, amount_currency = ?
-     WHERE id = ?`,
-    [...totalValues(totals), projectId],
+    `UPDATE projects p
+     LEFT JOIN (
+       SELECT project_id,
+              SUM(tasks_completed) AS completed,
+              SUM(tasks_paid)      AS paid,
+              SUM(amount_inr)      AS inr,
+              SUM(amount_usd)      AS usd
+       FROM project_updates WHERE project_id = ? GROUP BY project_id
+     ) w ON w.project_id = p.id
+     SET p.tasks_completed = GREATEST(COALESCE(w.completed, 0), 0),
+         p.tasks_paid      = GREATEST(COALESCE(w.paid, 0), 0),
+         p.amount_received = COALESCE(w.inr, 0),
+         p.amount_received_usd = COALESCE(w.usd, 0)
+     WHERE p.id = ?`,
+    [projectId, projectId],
   );
 }
 
-/** Adds one row to the project's history. */
-async function addUpdate(projectId, totals, rate, updatedBy) {
-  await pool.query(
+/** Adds one week entry. `week`: { tasksCompleted, tasksPaid, amountInr, amountUsd, amountCurrency } */
+async function addUpdate(projectId, week, rate, updatedBy) {
+  const [result] = await pool.query(
     `INSERT INTO project_updates
        (project_id, tasks_completed, tasks_paid, amount_inr, amount_usd, amount_currency, exchange_rate, updated_by)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [projectId, ...totalValues(totals), rate, updatedBy],
+    [projectId, ...totalValues(week), rate, updatedBy],
   );
+  return result.insertId;
 }
 
 async function findUpdate(projectId, updateId) {
@@ -125,20 +128,12 @@ async function findUpdate(projectId, updateId) {
   return rows[0] ? toUpdate(rows[0]) : null;
 }
 
-/** The newest history row of a project, or null if it has none. */
-async function latestUpdate(projectId) {
-  const [rows] = await pool.query('SELECT * FROM project_updates WHERE project_id = ? ORDER BY id DESC LIMIT 1', [
-    projectId,
-  ]);
-  return rows[0] ? toUpdate(rows[0]) : null;
-}
-
-async function editUpdate(updateId, totals, rate) {
+async function editUpdate(updateId, week, rate) {
   await pool.query(
     `UPDATE project_updates SET
        tasks_completed = ?, tasks_paid = ?, amount_inr = ?, amount_usd = ?, amount_currency = ?, exchange_rate = ?
      WHERE id = ?`,
-    [...totalValues(totals), rate, updateId],
+    [...totalValues(week), rate, updateId],
   );
 }
 
@@ -155,10 +150,9 @@ module.exports = {
   findById,
   findUpdates,
   findUpdate,
-  latestUpdate,
   create,
   update,
-  updateProgress,
+  syncTotals,
   addUpdate,
   editUpdate,
   removeUpdate,

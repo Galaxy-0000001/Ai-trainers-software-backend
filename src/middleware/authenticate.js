@@ -4,7 +4,7 @@ const AppError = require('../utils/AppError');
 
 /**
  * Reads "Authorization: Bearer <token>" and puts the logged-in user on req.user:
- *   { id, role: 'admin' | 'trainer' }
+ *   { id, role: 'admin' | 'trainer' | 'lead' }
  */
 function authenticate(req, res, next) {
   const header = req.headers.authorization || '';

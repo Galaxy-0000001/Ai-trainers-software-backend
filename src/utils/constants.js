@@ -3,7 +3,17 @@ module.exports = {
   ROLES: {
     ADMIN: 'admin',
     TRAINER: 'trainer',
+    LEAD: 'lead',
   },
+  /** A lead's onboarding steps, in order. */
+  LEAD_STATUSES: [
+    'onboarding_mail_received',
+    'hirepower_account_received',
+    'session_link_received',
+    'ready_to_client',
+    'slack_joined',
+    'greenlight_email_received',
+  ],
   TRAINER_TYPES: ['tasker', 'reviewer', 'both'],
   /** A trainer's journey, in order. The last two are "no longer working". */
   TRAINER_STATUSES: [

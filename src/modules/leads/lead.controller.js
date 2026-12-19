@@ -1,14 +1,21 @@
 const leadService = require('./lead.service');
+const { LEAD_STATUSES } = require('../../utils/constants');
 
-const LEAD_STATUSES = ['open', 'converted'];
+const CONVERSION = ['open', 'converted'];
 
 async function list(req, res) {
-  const { search, status } = req.query;
+  const { search, status, stage } = req.query;
   const leads = await leadService.listLeads({
     search: search?.trim(),
-    status: LEAD_STATUSES.includes(status) ? status : undefined,
+    status: CONVERSION.includes(status) ? status : undefined,
+    stage: LEAD_STATUSES.includes(stage) ? stage : undefined,
   });
   res.json(leads);
+}
+
+/** The logged-in lead's own record. */
+async function me(req, res) {
+  res.json(await leadService.getLead(req.user.id));
 }
 
 async function getOne(req, res) {
@@ -33,4 +40,4 @@ async function convert(req, res) {
   res.status(201).json(trainer);
 }
 
-module.exports = { list, getOne, create, update, remove, convert };
+module.exports = { list, me, getOne, create, update, remove, convert };

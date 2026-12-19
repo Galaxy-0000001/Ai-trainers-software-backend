@@ -1,6 +1,4 @@
 const AppError = require('../../utils/AppError');
-const { toBothCurrencies } = require('../../utils/currency');
-const { getUsdInrRate } = require('../rates/rate.service');
 const paymentRepository = require('./payment.repository');
 
 /** Full payment history (newest first, each with its number: 1 = first payment) plus totals. */
@@ -13,23 +11,24 @@ async function getPaymentHistory(trainerId) {
   return { payments: numbered, summary };
 }
 
-/** Converts the typed Greenlite amount into INR + USD at `rate`. */
-function withBothAmounts(input, rate) {
-  const { inr, usd } = toBothCurrencies(input.withdrawalAmount, input.withdrawalCurrency, rate);
-  return { ...input, withdrawalAmountInr: inr, withdrawalAmountUsd: usd, exchangeRate: rate };
+/** Both amounts are typed in; the rate they imply (INR per 1 USD) is kept for reference. */
+function withAmounts(input) {
+  const rate = input.withdrawalAmountUsd > 0 ? input.withdrawalAmountInr / input.withdrawalAmountUsd : null;
+  return {
+    ...input,
+    withdrawalCurrency: 'USD',
+    exchangeRate: rate === null ? null : Math.round(rate * 10000) / 10000,
+  };
 }
 
 async function addPayment(trainerId, input) {
-  const { usdInr } = await getUsdInrRate();
-  const paymentId = await paymentRepository.create(trainerId, withBothAmounts(input, usdInr));
+  const paymentId = await paymentRepository.create(trainerId, withAmounts(input));
   return findNumbered(trainerId, paymentId);
 }
 
-/** Editing keeps the rate the payment was first saved with, so its value does not drift. */
 async function updatePayment(trainerId, paymentId, input) {
-  const existing = await findOrFail(trainerId, paymentId);
-  const rate = existing.exchangeRate ?? (await getUsdInrRate()).usdInr;
-  await paymentRepository.update(paymentId, withBothAmounts(input, rate));
+  await findOrFail(trainerId, paymentId);
+  await paymentRepository.update(paymentId, withAmounts(input));
   return findNumbered(trainerId, paymentId);
 }
 

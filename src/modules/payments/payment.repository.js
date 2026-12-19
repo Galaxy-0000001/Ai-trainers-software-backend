@@ -16,6 +16,7 @@ function toPayment(row) {
     receivedAmount: row.received_amount,
     receivedDate: row.received_date,
     commissionPaid: Boolean(row.commission_paid),
+    commissionPercent: nullableNumber(row.commission_percent),
     commissionAmount: row.commission_amount,
     commissionPaidDate: row.commission_paid_date,
     notes: row.notes,
@@ -78,6 +79,7 @@ const COLUMNS = [
   ['received_amount', 'receivedAmount'],
   ['received_date', 'receivedDate'],
   ['commission_paid', 'commissionPaid'],
+  ['commission_percent', 'commissionPercent'],
   ['commission_amount', 'commissionAmount'],
   ['commission_paid_date', 'commissionPaidDate'],
   ['notes', 'notes'],
@@ -85,7 +87,7 @@ const COLUMNS = [
 
 const valuesOf = (payment) => COLUMNS.map(([, key]) => payment[key]);
 
-/** `payment` holds withdrawalAmountInr / withdrawalAmountUsd already converted by the service. */
+/** `payment` holds withdrawalAmountInr and withdrawalAmountUsd as typed in. */
 async function create(trainerId, payment) {
   const [result] = await pool.query(
     `INSERT INTO payments (trainer_id, ${COLUMNS.map(([column]) => column).join(', ')})
@@ -104,9 +106,15 @@ async function update(paymentId, payment) {
 
 async function updateCommission(paymentId, commission) {
   await pool.query(
-    `UPDATE payments SET commission_paid = ?, commission_amount = ?, commission_paid_date = ?
+    `UPDATE payments SET commission_paid = ?, commission_percent = ?, commission_amount = ?, commission_paid_date = ?
      WHERE id = ?`,
-    [commission.commissionPaid, commission.commissionAmount, commission.commissionPaidDate, paymentId],
+    [
+      commission.commissionPaid,
+      commission.commissionPercent,
+      commission.commissionAmount,
+      commission.commissionPaidDate,
+      paymentId,
+    ],
   );
 }
 

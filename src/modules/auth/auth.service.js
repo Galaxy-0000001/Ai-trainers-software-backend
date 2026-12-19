@@ -2,6 +2,7 @@
  * Two kinds of login:
  *  - admin:   email + password from the `admins` table (bcrypt hash)
  *  - trainer: their Greenlite email + password (stored encrypted)
+ *  - lead:    email + password the admin set on the lead (bcrypt hash)
  * Both return a JWT that carries { sub: id, role }.
  */
 const bcrypt = require('bcryptjs');
@@ -11,6 +12,7 @@ const AppError = require('../../utils/AppError');
 const { decrypt, safeEqual } = require('../../utils/crypto');
 const { ROLES } = require('../../utils/constants');
 const adminRepository = require('./admin.repository');
+const leadRepository = require('../leads/lead.repository');
 const accountRepository = require('../trainers/platformAccount.repository');
 const trainerRepository = require('../trainers/trainer.repository');
 
@@ -46,12 +48,31 @@ async function loginTrainer({ email, password }) {
   };
 }
 
+async function loginLead({ email, password }) {
+  const lead = await leadRepository.findForLogin(email);
+  const valid = lead?.passwordHash && (await bcrypt.compare(password, lead.passwordHash));
+  if (!valid) throw AppError.unauthorized(WRONG_LOGIN);
+  if (lead.isConverted) {
+    throw AppError.unauthorized('You are now an AI trainer. Please log in as AI Trainer with your Greenlite email.');
+  }
+
+  return { token: issueToken(lead.id, ROLES.LEAD), user: toLeadUser(lead) };
+}
+
+const toLeadUser = (lead) => ({ id: lead.id, name: lead.name, email: lead.email, role: ROLES.LEAD });
+
 /** Who is logged in right now (used when the frontend reloads). */
 async function getCurrentUser({ id, role }) {
   if (role === ROLES.ADMIN) {
     const admin = await adminRepository.findById(id);
     if (!admin) throw AppError.unauthorized();
     return { ...admin, role };
+  }
+
+  if (role === ROLES.LEAD) {
+    const lead = await leadRepository.findById(id);
+    if (!lead || lead.isConverted) throw AppError.unauthorized();
+    return toLeadUser(lead);
   }
 
   const trainer = await trainerRepository.findById(id);
@@ -63,4 +84,4 @@ function toTrainerUser(trainer) {
   return { id: trainer.id, name: trainer.name, email: trainer.email, role: ROLES.TRAINER };
 }
 
-module.exports = { loginAdmin, loginTrainer, getCurrentUser };
+module.exports = { loginAdmin, loginTrainer, loginLead, getCurrentUser };

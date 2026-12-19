@@ -1,6 +1,7 @@
 const projectService = require('./project.service');
 
 const ids = (req) => [Number(req.params.trainerId), Number(req.params.projectId)];
+const weekIds = (req) => [...ids(req), Number(req.params.entryId)];
 
 async function list(req, res) {
   res.json(await projectService.listProjects(Number(req.params.trainerId)));
@@ -12,21 +13,19 @@ async function create(req, res) {
 }
 
 async function update(req, res) {
-  res.json(await projectService.updateProject(...ids(req), req.body, req.user));
+  res.json(await projectService.updateProject(...ids(req), req.body));
 }
 
-async function updateProgress(req, res) {
-  res.json(await projectService.updateProgress(...ids(req), req.body, req.user));
+async function addWeek(req, res) {
+  res.status(201).json(await projectService.addWeek(...ids(req), req.body, req.user));
 }
 
-const entryIds = (req) => [...ids(req), Number(req.params.entryId)];
-
-async function updateEntry(req, res) {
-  res.json(await projectService.updateEntry(...entryIds(req), req.body));
+async function updateWeek(req, res) {
+  res.json(await projectService.updateWeek(...weekIds(req), req.body));
 }
 
-async function removeEntry(req, res) {
-  res.json(await projectService.deleteEntry(...entryIds(req)));
+async function removeWeek(req, res) {
+  res.json(await projectService.deleteWeek(...weekIds(req)));
 }
 
 async function remove(req, res) {
@@ -34,4 +33,4 @@ async function remove(req, res) {
   res.status(204).end();
 }
 
-module.exports = { list, create, update, updateProgress, updateEntry, removeEntry, remove };
+module.exports = { list, create, update, addWeek, updateWeek, removeWeek, remove };

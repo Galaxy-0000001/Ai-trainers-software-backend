@@ -1,4 +1,4 @@
-/** Mounted at /api/leads. Admin only. */
+/** Mounted at /api/leads. Admin only, except GET /me for a logged-in lead. */
 const { Router } = require('express');
 const validate = require('../../middleware/validate');
 const { requireRole } = require('../../middleware/authorize');
@@ -8,6 +8,8 @@ const { leadSchema } = require('./lead.schema');
 const controller = require('./lead.controller');
 
 const router = Router();
+
+router.get('/me', requireRole(ROLES.LEAD), controller.me);
 
 router.use(requireRole(ROLES.ADMIN));
 
