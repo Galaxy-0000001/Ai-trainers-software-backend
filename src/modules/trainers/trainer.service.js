@@ -14,6 +14,32 @@ async function listTrainers({ search, status }) {
 }
 
 /** Trainer + their platform logins (passwords decrypted for display). */
+const DEFAULT_PREFIX = 'AIT-';
+const DEFAULT_DIGITS = 3;
+
+/**
+ * The next trainer ID in sequence. Follows the pattern of the newest ID that ends
+ * in a number ("AIT-007" -> "AIT-008"), continuing from the highest number that
+ * uses the same prefix and keeping its zero padding. First trainer: AIT-001.
+ */
+async function getNextTrainerCode() {
+  const codes = await trainerRepository.listCodes();
+  const numbered = codes.map((code) => code.match(/^(.*?)(\d+)$/)).filter(Boolean);
+  const taken = new Set(codes.map((code) => code.toLowerCase()));
+
+  const prefix = numbered[0]?.[1] ?? DEFAULT_PREFIX;
+  const samePrefix = numbered.filter((match) => match[1].toLowerCase() === prefix.toLowerCase());
+  const digits = samePrefix[0]?.[2].length ?? DEFAULT_DIGITS;
+  let next = Math.max(0, ...samePrefix.map((match) => Number(match[2]))) + 1;
+
+  let code = `${prefix}${String(next).padStart(digits, '0')}`;
+  while (taken.has(code.toLowerCase())) {
+    next += 1;
+    code = `${prefix}${String(next).padStart(digits, '0')}`;
+  }
+  return code;
+}
+
 async function getTrainer(id) {
   const trainer = await trainerRepository.findById(id);
   if (!trainer) throw AppError.notFound('Trainer not found');
@@ -94,6 +120,7 @@ async function saveAccounts(db, trainerId, input) {
 }
 
 module.exports = {
+  getNextTrainerCode,
   listTrainers,
   getTrainer,
   createTrainer,
