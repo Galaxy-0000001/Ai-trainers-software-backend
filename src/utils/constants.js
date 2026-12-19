@@ -18,4 +18,5 @@ module.exports = {
   INACTIVE_STATUSES: ['offboarded', 'inactive'],
   PLATFORMS: ['greenlite', 'hirepower'],
   PROJECT_STATUSES: ['active', 'paused', 'completed'],
+  CURRENCIES: ['INR', 'USD'],
 };

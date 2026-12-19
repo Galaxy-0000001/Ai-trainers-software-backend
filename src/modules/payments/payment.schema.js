@@ -1,5 +1,6 @@
 const { z } = require('zod');
-const { amount, optionalAmount, date, optionalDate, optionalText } = require('../../utils/validators');
+const { CURRENCIES } = require('../../utils/constants');
+const { amount, optionalAmount, optionalDate, optionalText, count } = require('../../utils/validators');
 
 /** Commission fields. "Paid" needs an amount; "not paid" clears amount and date. */
 const commissionFields = {
@@ -23,10 +24,18 @@ function clearUnpaidCommission(payment) {
   return { ...payment, commissionAmount: null, commissionPaidDate: null };
 }
 
+const optionalCount = (label) =>
+  z.preprocess((value) => (value === '' || value === undefined ? null : value), count(label).nullable());
+
+/**
+ * withdrawalAmount is the Greenlite amount in withdrawalCurrency.
+ * The server converts it with today's rate and stores both INR and USD.
+ */
 const paymentSchema = z
   .object({
-    withdrawalAmount: amount('Withdrawal amount'),
-    withdrawalDate: date('Withdrawal date'),
+    withdrawalAmount: amount('Greenlite amount'),
+    withdrawalCurrency: z.enum(CURRENCIES).default('USD'),
+    tasksPaid: optionalCount('Total tasks paid'),
     receivedAmount: optionalAmount('Received amount'),
     receivedDate: optionalDate('Received date'),
     notes: optionalText(255),

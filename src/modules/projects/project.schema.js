@@ -1,11 +1,16 @@
 const { z } = require('zod');
-const { PLATFORMS, PROJECT_STATUSES } = require('../../utils/constants');
+const { CURRENCIES, PLATFORMS, PROJECT_STATUSES } = require('../../utils/constants');
 const { amount, count, optionalDate, optionalText } = require('../../utils/validators');
 
+/**
+ * Running totals for a project. amountReceived is the total paid amount in
+ * amountCurrency; the server stores it in both INR and USD.
+ */
 const progressFields = {
   tasksCompleted: count('Tasks completed').default(0),
   tasksPaid: count('Paid tasks').default(0),
-  amountReceived: amount('Amount received').default(0),
+  amountReceived: amount('Total paid amount').default(0),
+  amountCurrency: z.enum(CURRENCIES).default('INR'),
 };
 
 function checkPaidTasks(project, ctx) {
@@ -31,6 +36,6 @@ const projectSchema = z
   .superRefine(checkPaidTasks);
 
 /** Admin or trainer: only the numbers (tasks and amount). */
-const progressSchema = z.object(progressFields);
+const progressSchema = z.object(progressFields).superRefine(checkPaidTasks);
 
 module.exports = { projectSchema, progressSchema };

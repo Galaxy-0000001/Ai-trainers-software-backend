@@ -1,12 +1,18 @@
 /** SQL for the `payments` table. Every payment is a Greenlite payment. */
 const { pool } = require('../../config/db');
 
+const nullableNumber = (value) => (value === null || value === undefined ? null : Number(value));
+
 function toPayment(row) {
   return {
     id: row.id,
     trainerId: row.trainer_id,
-    withdrawalAmount: row.withdrawal_amount,
-    withdrawalDate: row.withdrawal_date,
+    withdrawalAmount: row.withdrawal_amount, // INR
+    withdrawalAmountUsd: row.withdrawal_amount_usd,
+    withdrawalCurrency: row.withdrawal_currency,
+    exchangeRate: nullableNumber(row.exchange_rate),
+    tasksPaid: row.tasks_paid,
+    withdrawalDate: row.withdrawal_date, // only on payments saved before dates moved to the bank step
     receivedAmount: row.received_amount,
     receivedDate: row.received_date,
     commissionPaid: Boolean(row.commission_paid),
@@ -17,11 +23,9 @@ function toPayment(row) {
   };
 }
 
+/** Newest first. Payment numbers (1st, 2nd...) follow the order they were entered. */
 async function findByTrainer(trainerId) {
-  const [rows] = await pool.query(
-    'SELECT * FROM payments WHERE trainer_id = ? ORDER BY withdrawal_date DESC, id DESC',
-    [trainerId],
-  );
+  const [rows] = await pool.query('SELECT * FROM payments WHERE trainer_id = ? ORDER BY id DESC', [trainerId]);
   return rows.map(toPayment);
 }
 
@@ -33,12 +37,23 @@ async function findById(trainerId, paymentId) {
   return rows[0] ? toPayment(rows[0]) : null;
 }
 
+/** How many of this trainer's payments were entered up to and including this one. */
+async function positionOf(trainerId, paymentId) {
+  const [[row]] = await pool.query('SELECT COUNT(*) AS position FROM payments WHERE trainer_id = ? AND id <= ?', [
+    trainerId,
+    paymentId,
+  ]);
+  return Number(row.position);
+}
+
 /** Totals for the summary cards. */
 async function summarizeByTrainer(trainerId) {
   const [rows] = await pool.query(
     `SELECT
        COUNT(*)                                       AS paymentCount,
        COALESCE(SUM(withdrawal_amount), 0)            AS totalWithdrawn,
+       COALESCE(SUM(withdrawal_amount_usd), 0)        AS totalWithdrawnUsd,
+       COALESCE(SUM(tasks_paid), 0)                   AS totalTasksPaid,
        COALESCE(SUM(received_amount), 0)              AS totalReceived,
        COALESCE(SUM(CASE WHEN commission_paid = 1 THEN commission_amount END), 0)
                                                       AS totalCommissionPaid,
@@ -47,48 +62,43 @@ async function summarizeByTrainer(trainerId) {
      WHERE trainer_id = ?`,
     [trainerId],
   );
-  return { ...rows[0], unpaidCommissionCount: Number(rows[0].unpaidCommissionCount) };
+  return {
+    ...rows[0],
+    totalTasksPaid: Number(rows[0].totalTasksPaid),
+    unpaidCommissionCount: Number(rows[0].unpaidCommissionCount),
+  };
 }
 
+const COLUMNS = [
+  ['withdrawal_amount', 'withdrawalAmountInr'],
+  ['withdrawal_amount_usd', 'withdrawalAmountUsd'],
+  ['withdrawal_currency', 'withdrawalCurrency'],
+  ['exchange_rate', 'exchangeRate'],
+  ['tasks_paid', 'tasksPaid'],
+  ['received_amount', 'receivedAmount'],
+  ['received_date', 'receivedDate'],
+  ['commission_paid', 'commissionPaid'],
+  ['commission_amount', 'commissionAmount'],
+  ['commission_paid_date', 'commissionPaidDate'],
+  ['notes', 'notes'],
+];
+
+const valuesOf = (payment) => COLUMNS.map(([, key]) => payment[key]);
+
+/** `payment` holds withdrawalAmountInr / withdrawalAmountUsd already converted by the service. */
 async function create(trainerId, payment) {
   const [result] = await pool.query(
-    `INSERT INTO payments
-       (trainer_id, withdrawal_amount, withdrawal_date, received_amount, received_date,
-        commission_paid, commission_amount, commission_paid_date, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      trainerId,
-      payment.withdrawalAmount,
-      payment.withdrawalDate,
-      payment.receivedAmount,
-      payment.receivedDate,
-      payment.commissionPaid,
-      payment.commissionAmount,
-      payment.commissionPaidDate,
-      payment.notes,
-    ],
+    `INSERT INTO payments (trainer_id, ${COLUMNS.map(([column]) => column).join(', ')})
+     VALUES (?, ${COLUMNS.map(() => '?').join(', ')})`,
+    [trainerId, ...valuesOf(payment)],
   );
   return result.insertId;
 }
 
 async function update(paymentId, payment) {
   await pool.query(
-    `UPDATE payments SET
-       withdrawal_amount = ?, withdrawal_date = ?, received_amount = ?,
-       received_date = ?, commission_paid = ?, commission_amount = ?,
-       commission_paid_date = ?, notes = ?
-     WHERE id = ?`,
-    [
-      payment.withdrawalAmount,
-      payment.withdrawalDate,
-      payment.receivedAmount,
-      payment.receivedDate,
-      payment.commissionPaid,
-      payment.commissionAmount,
-      payment.commissionPaidDate,
-      payment.notes,
-      paymentId,
-    ],
+    `UPDATE payments SET ${COLUMNS.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ?`,
+    [...valuesOf(payment), paymentId],
   );
 }
 
@@ -107,6 +117,7 @@ async function remove(paymentId) {
 module.exports = {
   findByTrainer,
   findById,
+  positionOf,
   summarizeByTrainer,
   create,
   update,

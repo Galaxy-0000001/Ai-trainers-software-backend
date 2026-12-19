@@ -39,4 +39,9 @@ module.exports = {
   },
 
   encryptionKey: Buffer.from(process.env.ENCRYPTION_KEY, 'hex'),
+
+  rates: {
+    apiUrl: process.env.RATE_API_URL || 'https://open.er-api.com/v6/latest/USD',
+    usdInrFallback: Number(process.env.USD_INR_FALLBACK) || 85,
+  },
 };
