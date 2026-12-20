@@ -6,6 +6,11 @@ const pool = mysql.createPool({
   charset: 'utf8mb4',
   waitForConnections: true,
   connectionLimit: 10,
+  // Drop idle connections before the MySQL server closes them, so the pool never hands out a dead one.
+  maxIdle: 10,
+  idleTimeout: 60000,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
   decimalNumbers: true, // DECIMAL columns come back as numbers, not strings
   dateStrings: true, // DATE columns come back as 'YYYY-MM-DD'
 });

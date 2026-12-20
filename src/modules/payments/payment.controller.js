@@ -7,7 +7,7 @@ async function list(req, res) {
 }
 
 async function create(req, res) {
-  const payment = await paymentService.addPayment(Number(req.params.trainerId), req.body);
+  const payment = await paymentService.addPayment(Number(req.params.trainerId), req.body, req.user);
   res.status(201).json(payment);
 }
 

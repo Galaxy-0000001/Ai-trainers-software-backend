@@ -42,10 +42,8 @@ function checkWeekRange(payment, ctx) {
   }
 }
 
+/** The INR amount is required only from admins; that check is in payment.service. */
 function checkPaymentFields(payment, ctx) {
-  if (payment.withdrawalAmount === null && payment.withdrawalAmountInr === null) {
-    ctx.addIssue({ code: 'custom', path: ['withdrawalAmountInr'], message: 'Enter the INR withdrawal amount' });
-  }
   if (payment.commissionPercent !== null && payment.commissionPercent > 100) {
     ctx.addIssue({ code: 'custom', path: ['commissionPercent'], message: 'Commission percent cannot exceed 100' });
   }

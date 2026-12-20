@@ -22,26 +22,53 @@ function withAmounts(input) {
   };
 }
 
-async function addPayment(trainerId, input) {
-  const paymentId = await paymentRepository.create(trainerId, withAmounts(input));
+/**
+ * Form sections 2-4 (Greenlite amount, bank receipt, commission & notes) are filled by admins only.
+ * `source` gives the values a trainer's request gets for them: the saved payment, or empty for a new one.
+ */
+const ADMIN_ONLY_FIELDS = [
+  'withdrawalAmount',
+  'withdrawalAmountUsd',
+  'exchangeRate',
+  'tasksPaid',
+  'withdrawalDate',
+  'receivedAmount',
+  'receivedDate',
+  'commissionPaid',
+  'commissionPercent',
+  'commissionAmount',
+  'commissionPaidDate',
+  'notes',
+];
+
+const isAdmin = (user) => user?.role === ROLES.ADMIN;
+
+function withoutAdminOnlyFields(input, source) {
+  const kept = Object.fromEntries(
+    ADMIN_ONLY_FIELDS.map((key) => [key, source ? source[key] : key === 'commissionPaid' ? false : null]),
+  );
+  return { ...input, ...kept };
+}
+
+function requireWithdrawalAmount(input) {
+  if (input.withdrawalAmount === null || input.withdrawalAmount === undefined) {
+    throw AppError.badRequest('Enter the INR withdrawal amount');
+  }
+}
+
+async function addPayment(trainerId, input, user) {
+  let payment = withAmounts(input);
+  if (isAdmin(user)) requireWithdrawalAmount(payment);
+  else payment = withoutAdminOnlyFields(payment, null);
+  const paymentId = await paymentRepository.create(trainerId, payment);
   return findNumbered(trainerId, paymentId);
 }
 
 async function updatePayment(trainerId, paymentId, input, user) {
   const current = await findOrFail(trainerId, paymentId);
   let update = input;
-  if (user?.role === ROLES.TRAINER) {
-    update = {
-      ...input,
-      withdrawalAmount: current.withdrawalAmount,
-      withdrawalAmountUsd: current.withdrawalAmountUsd,
-      exchangeRate: current.exchangeRate,
-      tasksPaid: current.tasksPaid,
-      withdrawalDate: current.withdrawalDate,
-      receivedAmount: current.receivedAmount,
-      receivedDate: current.receivedDate,
-    };
-  }
+  if (isAdmin(user)) requireWithdrawalAmount(update);
+  else update = withoutAdminOnlyFields(input, current);
   await paymentRepository.update(paymentId, update);
   return paymentRepository.findById(trainerId, paymentId);
 }
@@ -62,12 +89,9 @@ async function deletePayment(trainerId, paymentId) {
   await paymentRepository.remove(paymentId);
 }
 
-async function findNumbered(trainerId, paymentId) {
-  const [payment, number] = await Promise.all([
-    paymentRepository.findById(trainerId, paymentId),
-    paymentRepository.positionOf(trainerId, paymentId),
-  ]);
-  return { ...payment, number };
+/** findById already includes the payment's number (1 = first payment entered). */
+function findNumbered(trainerId, paymentId) {
+  return paymentRepository.findById(trainerId, paymentId);
 }
 
 async function findOrFail(trainerId, paymentId) {
