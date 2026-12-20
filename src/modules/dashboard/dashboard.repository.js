@@ -30,12 +30,12 @@ async function paymentTotals() {
 async function monthlyPayments(fromDate) {
   const [rows] = await pool.query(
     `SELECT
-       DATE_FORMAT(withdrawal_date, '%Y-%m')  AS month,
+       DATE_FORMAT(COALESCE(withdrawal_date, DATE(created_at)), '%Y-%m') AS month,
        SUM(withdrawal_amount)                 AS withdrawn,
        COALESCE(SUM(received_amount), 0)      AS received,
        COALESCE(SUM(CASE WHEN commission_paid = 1 THEN commission_amount END), 0) AS commission
      FROM payments
-     WHERE withdrawal_date >= ?
+    WHERE COALESCE(withdrawal_date, DATE(created_at)) >= ?
      GROUP BY month`,
     [fromDate],
   );

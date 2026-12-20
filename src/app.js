@@ -25,7 +25,7 @@ const allowedOrigins = corsOrigin
 
 console.log(`CORS allowed origins: ${allowedOrigins.join(', ')}`);
 app.use(cors({ origin: allowedOrigins }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '8mb' }));
 app.use(morgan('dev'));
 
 app.get('/', (req, res) => res.json({ status: 'ok', api: '/api' }));

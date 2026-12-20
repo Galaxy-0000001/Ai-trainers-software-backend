@@ -27,6 +27,11 @@ async function updateCommission(trainerId, paymentId, input) {
   return paymentRepository.findById(trainerId, paymentId);
 }
 
+async function getPaymentAttachment(trainerId, paymentId) {
+  await findOrFail(trainerId, paymentId);
+  return paymentRepository.findAttachment(paymentId);
+}
+
 async function deletePayment(trainerId, paymentId) {
   await findOrFail(trainerId, paymentId);
   await paymentRepository.remove(paymentId);
@@ -38,4 +43,4 @@ async function findOrFail(trainerId, paymentId) {
   return payment;
 }
 
-module.exports = { getPaymentHistory, addPayment, updatePayment, updateCommission, deletePayment };
+module.exports = { getPaymentHistory, addPayment, updatePayment, updateCommission, getPaymentAttachment, deletePayment };

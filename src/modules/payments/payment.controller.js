@@ -19,9 +19,15 @@ async function updateCommission(req, res) {
   res.json(await paymentService.updateCommission(...ids(req), req.body));
 }
 
+async function getAttachment(req, res) {
+  const attachment = await paymentService.getPaymentAttachment(...ids(req));
+  if (!attachment) return res.status(404).json({ message: 'No image attached to this payment' });
+  res.json({ dataUrl: `data:${attachment.mimeType};base64,${attachment.imageData.toString('base64')}` });
+}
+
 async function remove(req, res) {
   await paymentService.deletePayment(...ids(req));
   res.status(204).end();
 }
 
-module.exports = { list, create, update, updateCommission, remove };
+module.exports = { list, create, update, updateCommission, getAttachment, remove };
