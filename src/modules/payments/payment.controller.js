@@ -12,7 +12,7 @@ async function create(req, res) {
 }
 
 async function update(req, res) {
-  res.json(await paymentService.updatePayment(...ids(req), req.body));
+  res.json(await paymentService.updatePayment(...ids(req), req.body, req.user));
 }
 
 async function updateCommission(req, res) {

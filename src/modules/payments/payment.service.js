@@ -1,4 +1,5 @@
 const AppError = require('../../utils/AppError');
+const { ROLES } = require('../../utils/constants');
 const paymentRepository = require('./payment.repository');
 
 /** Full payment history plus totals. */
@@ -15,9 +16,22 @@ async function addPayment(trainerId, input) {
   return paymentRepository.findById(trainerId, paymentId);
 }
 
-async function updatePayment(trainerId, paymentId, input) {
-  await findOrFail(trainerId, paymentId);
-  await paymentRepository.update(paymentId, input);
+async function updatePayment(trainerId, paymentId, input, user) {
+  const current = await findOrFail(trainerId, paymentId);
+  let update = input;
+  if (user?.role === ROLES.TRAINER) {
+    update = {
+      ...input,
+      withdrawalAmount: current.withdrawalAmount,
+      withdrawalAmountUsd: current.withdrawalAmountUsd,
+      exchangeRate: current.exchangeRate,
+      tasksPaid: current.tasksPaid,
+      withdrawalDate: current.withdrawalDate,
+      receivedAmount: current.receivedAmount,
+      receivedDate: current.receivedDate,
+    };
+  }
+  await paymentRepository.update(paymentId, update);
   return paymentRepository.findById(trainerId, paymentId);
 }
 
