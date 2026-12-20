@@ -87,4 +87,10 @@ async function remove(id) {
   return result.affectedRows > 0;
 }
 
-module.exports = { findAll, findById, create, update, remove };
+/** Every trainer ID, newest trainer first. Used to work out the next ID in sequence. */
+async function listCodes() {
+  const [rows] = await pool.query('SELECT trainer_code FROM trainers ORDER BY id DESC');
+  return rows.map((row) => row.trainer_code);
+}
+
+module.exports = { listCodes, findAll, findById, create, update, remove };

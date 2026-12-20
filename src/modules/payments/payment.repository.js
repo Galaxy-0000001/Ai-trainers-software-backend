@@ -37,6 +37,8 @@ async function saveAttachment(connection, paymentId, dataUrl) {
   );
 }
 
+const nullableNumber = (value) => (value === null || value === undefined ? null : Number(value));
+
 function toPayment(row) {
   return {
     id: row.id,
@@ -66,6 +68,7 @@ function toPayment(row) {
   };
 }
 
+/** Newest first. Payment numbers (1st, 2nd...) follow the order they were entered. */
 async function findByTrainer(trainerId) {
   const [rows] = await pool.query(
     `${paymentSelect} WHERE p.trainer_id = ? ORDER BY p.created_at DESC, p.id DESC`,
@@ -80,6 +83,15 @@ async function findById(trainerId, paymentId) {
     trainerId,
   ]);
   return rows[0] ? toPayment(rows[0]) : null;
+}
+
+/** How many of this trainer's payments were entered up to and including this one. */
+async function positionOf(trainerId, paymentId) {
+  const [[row]] = await pool.query('SELECT COUNT(*) AS position FROM payments WHERE trainer_id = ? AND id <= ?', [
+    trainerId,
+    paymentId,
+  ]);
+  return Number(row.position);
 }
 
 /** Totals for the summary cards. */
@@ -98,9 +110,31 @@ async function summarizeByTrainer(trainerId) {
      WHERE trainer_id = ?`,
     [trainerId],
   );
-  return { ...rows[0], unpaidCommissionCount: Number(rows[0].unpaidCommissionCount) };
+  return {
+    ...rows[0],
+    totalTasksPaid: Number(rows[0].totalTasksPaid),
+    unpaidCommissionCount: Number(rows[0].unpaidCommissionCount),
+  };
 }
 
+const COLUMNS = [
+  ['withdrawal_amount', 'withdrawalAmountInr'],
+  ['withdrawal_amount_usd', 'withdrawalAmountUsd'],
+  ['withdrawal_currency', 'withdrawalCurrency'],
+  ['exchange_rate', 'exchangeRate'],
+  ['tasks_paid', 'tasksPaid'],
+  ['received_amount', 'receivedAmount'],
+  ['received_date', 'receivedDate'],
+  ['commission_paid', 'commissionPaid'],
+  ['commission_percent', 'commissionPercent'],
+  ['commission_amount', 'commissionAmount'],
+  ['commission_paid_date', 'commissionPaidDate'],
+  ['notes', 'notes'],
+];
+
+const valuesOf = (payment) => COLUMNS.map(([, key]) => payment[key]);
+
+/** `payment` holds withdrawalAmountInr and withdrawalAmountUsd as typed in. */
 async function create(trainerId, payment) {
   const connection = await pool.getConnection();
   try {

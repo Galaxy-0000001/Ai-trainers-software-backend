@@ -17,7 +17,12 @@ if (!/^[0-9a-fA-F]{64}$/.test(process.env.ENCRYPTION_KEY)) {
 
 module.exports = {
   port: Number(process.env.PORT) || 5000,
-  corsOrigin: process.env.CORS_ORIGIN || 'https://galaxyscript.me,http://localhost:5173',
+  corsOrigin: [
+    ...(process.env.CORS_ORIGIN || '').split(','),
+    'https://galaxyscript.me',
+    'https://galaxyscript.me/Ai-trainers-software/',
+    'http://localhost:5173',
+  ].filter(Boolean).join(','),
 
   db: {
     host: process.env.DB_HOST,

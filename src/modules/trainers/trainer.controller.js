@@ -11,6 +11,10 @@ async function list(req, res) {
   res.json(trainers);
 }
 
+async function nextCode(req, res) {
+  res.json({ code: await trainerService.getNextTrainerCode() });
+}
+
 async function getOne(req, res) {
   const trainer = await trainerService.getTrainer(Number(req.params.trainerId));
   res.json(trainer);
@@ -31,4 +35,4 @@ async function remove(req, res) {
   res.status(204).end();
 }
 
-module.exports = { list, getOne, create, update, remove };
+module.exports = { list, nextCode, getOne, create, update, remove };

@@ -26,7 +26,12 @@ async function paymentTotals() {
   return { ...row, awaitingCommissionCount: Number(row.awaitingCommissionCount) };
 }
 
-/** Money per month since `fromDate` ('YYYY-MM-01'), by withdrawal date. */
+/**
+ * Money per month since `fromDate` ('YYYY-MM-01'). A payment counts in the month
+ * of its withdrawal date (older entries), else its bank date, else when it was saved.
+ */
+const PAYMENT_DATE = 'COALESCE(withdrawal_date, received_date, DATE(created_at))';
+
 async function monthlyPayments(fromDate) {
   const [rows] = await pool.query(
     `SELECT

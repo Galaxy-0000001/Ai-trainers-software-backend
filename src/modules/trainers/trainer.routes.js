@@ -9,6 +9,7 @@ const router = Router();
 const adminOnly = requireRole(ROLES.ADMIN);
 
 router.get('/', adminOnly, controller.list);
+router.get('/next-code', adminOnly, controller.nextCode); // before '/:trainerId'
 router.post('/', adminOnly, validate(createTrainerSchema), controller.create);
 
 router.get('/:trainerId', requireTrainerAccess, controller.getOne);

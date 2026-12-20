@@ -8,6 +8,8 @@ function toLead(row) {
     email: row.email,
     phone: row.phone,
     linkedinId: row.linkedin_id,
+    status: row.status,
+    canLogin: Boolean(row.password_hash),
     convertedTrainerId: row.converted_trainer_id,
     convertedAt: row.converted_at,
     isConverted: row.converted_at !== null,
@@ -15,8 +17,11 @@ function toLead(row) {
   };
 }
 
-/** status: 'open' (not converted yet) | 'converted' | undefined (all) */
-async function findAll({ search, status } = {}) {
+/**
+ * status: 'open' (not converted yet) | 'converted' | undefined (all)
+ * stage:  one onboarding status, e.g. 'slack_joined'
+ */
+async function findAll({ search, status, stage } = {}) {
   const conditions = [];
   const params = [];
 
@@ -27,6 +32,10 @@ async function findAll({ search, status } = {}) {
   }
   if (status === 'open') conditions.push('converted_at IS NULL');
   if (status === 'converted') conditions.push('converted_at IS NOT NULL');
+  if (stage) {
+    conditions.push('status = ?');
+    params.push(stage);
+  }
 
   const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.query(`SELECT * FROM leads${where} ORDER BY created_at DESC`, params);
@@ -39,22 +48,28 @@ async function findById(id, db = pool, { forUpdate = false } = {}) {
   return rows[0] ? toLead(rows[0]) : null;
 }
 
-async function create(lead) {
+/** The row with its password hash, for logging in. */
+async function findForLogin(email) {
+  const [rows] = await pool.query('SELECT * FROM leads WHERE email = ?', [email]);
+  return rows[0] ? { ...toLead(rows[0]), passwordHash: rows[0].password_hash } : null;
+}
+
+async function create(lead, passwordHash) {
   const [result] = await pool.query(
-    'INSERT INTO leads (name, email, phone, linkedin_id) VALUES (?, ?, ?, ?)',
-    [lead.name, lead.email, lead.phone, lead.linkedinId],
+    'INSERT INTO leads (name, email, phone, linkedin_id, status, password_hash) VALUES (?, ?, ?, ?, ?, ?)',
+    [lead.name, lead.email, lead.phone, lead.linkedinId, lead.status, passwordHash],
   );
   return result.insertId;
 }
 
-async function update(id, lead) {
-  await pool.query('UPDATE leads SET name = ?, email = ?, phone = ?, linkedin_id = ? WHERE id = ?', [
-    lead.name,
-    lead.email,
-    lead.phone,
-    lead.linkedinId,
-    id,
-  ]);
+/** passwordHash undefined = keep the current password. */
+async function update(id, lead, passwordHash) {
+  await pool.query(
+    `UPDATE leads SET name = ?, email = ?, phone = ?, linkedin_id = ?, status = ?,
+       password_hash = COALESCE(?, password_hash)
+     WHERE id = ?`,
+    [lead.name, lead.email, lead.phone, lead.linkedinId, lead.status, passwordHash ?? null, id],
+  );
 }
 
 async function markConverted(db, id, trainerId) {
@@ -68,4 +83,4 @@ async function remove(id) {
   await pool.query('DELETE FROM leads WHERE id = ?', [id]);
 }
 
-module.exports = { findAll, findById, create, update, markConverted, remove };
+module.exports = { findAll, findById, findForLogin, create, update, markConverted, remove };

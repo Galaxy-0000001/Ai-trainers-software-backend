@@ -4,7 +4,10 @@ const { optionalAmount, optionalDate, optionalText, count } = require('../../uti
 const optionalCount = (label) =>
   z.preprocess((value) => (value === undefined || value === null || value === '' ? null : value), count(label).nullable());
 
-/** Commission fields. "Paid" needs an amount; "not paid" clears amount and date. */
+/**
+ * Commission fields. "Paid" needs an amount; "not paid" clears amount and date
+ * but keeps the %, so the commission due can still be worked out.
+ */
 const commissionFields = {
   commissionPaid: z.boolean().default(false),
   commissionPercent: optionalAmount('Commission percent'),
