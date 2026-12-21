@@ -42,6 +42,7 @@ function checkWeekRange(payment, ctx) {
   }
 }
 
+/** The INR amount is required only from admins; that check is in payment.service. */
 function checkPaymentFields(payment, ctx) {
   if (
     payment.withdrawalAmount === null &&

@@ -90,15 +90,6 @@ async function findById(trainerId, paymentId) {
   return rows[0] ? toPayment(rows[0]) : null;
 }
 
-/** How many of this trainer's payments were entered up to and including this one. */
-async function positionOf(trainerId, paymentId) {
-  const [[row]] = await pool.query('SELECT COUNT(*) AS position FROM payments WHERE trainer_id = ? AND id <= ?', [
-    trainerId,
-    paymentId,
-  ]);
-  return Number(row.position);
-}
-
 /** Totals for the summary cards. */
 async function summarizeByTrainer(trainerId) {
   const [rows] = await pool.query(
