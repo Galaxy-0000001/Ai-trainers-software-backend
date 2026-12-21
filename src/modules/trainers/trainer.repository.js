@@ -15,6 +15,9 @@ function toTrainer(row) {
     description: row.description,
     optional1: row.optional_1,
     optional2: row.optional_2,
+    checkInNumber: row.check_in_number,
+    checkInStatus: row.check_in_status ?? 'pending',
+    checkInDate: row.check_in_date,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastPaymentStatus: row.last_payment_status ?? 'no_payment',
@@ -63,7 +66,7 @@ async function findAll({ search, status } = {}) {
       ORDER BY p.id DESC
       LIMIT 1
     ) AS last_payment_status
-    FROM trainers t${where} ORDER BY t.created_at DESC`;
+    FROM trainers t${where} ORDER BY t.id ASC`;
   const [rows] = await pool.query(sql, params);
   return rows.map(toTrainer);
 }
@@ -98,6 +101,15 @@ async function updateLinkedinId(id, linkedinId, db = pool) {
   await db.query('UPDATE trainers SET linkedin_id = ? WHERE id = ?', [linkedinId, id]);
 }
 
+async function updateCheckIn(id, checkIn, db = pool) {
+  await db.query(
+    `UPDATE trainers SET
+       check_in_number = ?, check_in_status = ?, check_in_date = ?
+     WHERE id = ?`,
+    [checkIn.checkInNumber, checkIn.checkInStatus, checkIn.checkInDate, id],
+  );
+}
+
 async function remove(id) {
   const [result] = await pool.query('DELETE FROM trainers WHERE id = ?', [id]);
   return result.affectedRows > 0;
@@ -109,4 +121,4 @@ async function listCodes() {
   return rows.map((row) => row.trainer_code);
 }
 
-module.exports = { listCodes, findAll, findById, create, update, updateLinkedinId, remove };
+module.exports = { listCodes, findAll, findById, create, update, updateLinkedinId, updateCheckIn, remove };

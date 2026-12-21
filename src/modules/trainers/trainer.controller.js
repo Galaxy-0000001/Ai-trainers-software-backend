@@ -30,9 +30,14 @@ async function update(req, res) {
   res.json(trainer);
 }
 
+async function updateCheckIn(req, res) {
+  const trainer = await trainerService.updateTrainerCheckIn(Number(req.params.trainerId), req.body);
+  res.json(trainer);
+}
+
 async function remove(req, res) {
   await trainerService.deleteTrainer(Number(req.params.trainerId));
   res.status(204).end();
 }
 
-module.exports = { list, nextCode, getOne, create, update, remove };
+module.exports = { list, nextCode, getOne, create, update, updateCheckIn, remove };

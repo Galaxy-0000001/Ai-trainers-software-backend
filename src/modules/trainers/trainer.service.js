@@ -85,6 +85,14 @@ async function updateTrainer(id, input, user) {
   return getTrainer(id);
 }
 
+async function updateTrainerCheckIn(id, input) {
+  const existing = await trainerRepository.findById(id);
+  if (!existing) throw AppError.notFound('Trainer not found');
+
+  await trainerRepository.updateCheckIn(id, input);
+  return getTrainer(id);
+}
+
 async function updateTrainerSelf(id, input) {
   await withTransaction(async (db) => {
     const existing = await trainerRepository.findById(id, db);
@@ -159,5 +167,6 @@ module.exports = {
   createTrainer,
   insertTrainer,
   updateTrainer,
+  updateTrainerCheckIn,
   deleteTrainer,
 };

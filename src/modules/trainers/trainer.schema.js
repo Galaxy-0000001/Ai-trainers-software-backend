@@ -43,6 +43,12 @@ const updateTrainerSchema = z.object({
   hirepower: z.preprocess(emptyAccountToNull, existingAccount.nullable().optional()),
 });
 
+const updateTrainerCheckInSchema = z.object({
+  checkInNumber: z.number().int().min(1).max(100).nullable(),
+  checkInStatus: z.enum(['done', 'pending']),
+  checkInDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+});
+
 const trainerSelfUpdateSchema = z.object({
   linkedinId: optionalText(255).optional(),
   greenlite: z.object({
@@ -53,4 +59,9 @@ const trainerSelfUpdateSchema = z.object({
   }).optional(),
 });
 
-module.exports = { createTrainerSchema, updateTrainerSchema, trainerSelfUpdateSchema };
+module.exports = {
+  createTrainerSchema,
+  updateTrainerSchema,
+  trainerSelfUpdateSchema,
+  updateTrainerCheckInSchema,
+};
