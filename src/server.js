@@ -1,6 +1,7 @@
 const app = require('./app');
 const { port } = require('./config/env');
 const { pool } = require('./config/db');
+const { scheduleBackup } = require('./backup/backupJob');
 
 // Bind the port first so the host (e.g. Render) sees the service come up,
 // then verify the database. A DB outage is logged instead of blocking startup;
@@ -14,4 +15,6 @@ app.listen(port, '0.0.0.0', async () => {
   } catch (error) {
     console.error(`Could not connect to MySQL: ${error.message}`);
   }
+
+  scheduleBackup();
 });
