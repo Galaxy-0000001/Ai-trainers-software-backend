@@ -1,5 +1,5 @@
 /**
- * Daily database backup, emailed as a .sql.gz attachment. Nothing is kept on the server:
+ * Daily database backup, emailed as a plain .sql attachment (gzipped only if too big for email). Nothing is kept on the server:
  * the file is written to the OS temp folder, sent, then deleted.
  *
  * Settings come from .env (see .env.example, "Daily backup"). If they are missing the
@@ -9,6 +9,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const cron = require('node-cron');
+const zlib = require('zlib');
+const { pipeline } = require('stream/promises');
 const nodemailer = require('nodemailer');
 const { db, backup } = require('../config/env');
 const { dumpDatabase } = require('./dumpDatabase');
@@ -54,14 +56,25 @@ async function runBackup() {
   const missing = missingSettings();
   if (missing.length > 0) throw new Error(`Backup email settings missing in .env: ${missing.join(', ')}`);
 
-  const fileName = `${db.database}_${stamp()}.sql.gz`;
-  const filePath = path.join(os.tmpdir(), fileName);
+  const sqlName = `${db.database}_${stamp()}.sql`;
+  const sqlPath = path.join(os.tmpdir(), sqlName);
+  let fileName = sqlName;
+  let filePath = sqlPath;
   const transport = createTransport();
   const from = `"Database backup" <${backup.smtpUser}>`;
 
   try {
-    await dumpDatabase(filePath);
-    const { size } = fs.statSync(filePath);
+    await dumpDatabase(sqlPath);
+    let size = fs.statSync(sqlPath).size;
+
+    // Plain .sql is easiest to open and import; only compress when it would not fit in an email.
+    if (size > MAX_ATTACHMENT_BYTES) {
+      fileName = `${sqlName}.gz`;
+      filePath = `${sqlPath}.gz`;
+      await pipeline(fs.createReadStream(sqlPath), zlib.createGzip({ level: 9 }), fs.createWriteStream(filePath));
+      size = fs.statSync(filePath).size;
+    }
+    const compressed = filePath !== sqlPath;
 
     if (size > MAX_ATTACHMENT_BYTES) {
       throw new Error(`Backup is ${megabytes(size)}, too large to send by email (limit ${megabytes(MAX_ATTACHMENT_BYTES)}).`);
@@ -72,13 +85,14 @@ async function runBackup() {
       to: backup.emailTo,
       subject: `DB backup ${db.database} – ${stamp().replace('_', ' ').replace(/-(\d\d)$/, ':$1')}`,
       text: [
-        `Daily backup of the "${db.database}" database is attached (${megabytes(size)}, gzipped SQL).`,
+        `Daily backup of the whole "${db.database}" database is attached (${megabytes(size)}${compressed ? ', gzipped because it was too big to email as plain .sql' : ''}).`,
         '',
-        'To restore it into a MySQL database:',
-        `  gunzip -c ${fileName} | mysql -h HOST -u USER -p DATABASE_NAME`,
-        'Or unzip it to a .sql file and import that with MySQL Workbench / phpMyAdmin.',
+        'To restore it: import the .sql file in MySQL Workbench (Server > Data Import) or phpMyAdmin (Import tab),',
+        `or run:  mysql -h HOST -u USER -p DATABASE_NAME < ${sqlName}`,
+        'It recreates every table and its data, replacing what is there.',
+        ...(compressed ? ['', `Unzip ${fileName} first (7-Zip / WinRAR) to get the .sql file.`] : []),
       ].join('\n'),
-      attachments: [{ filename: fileName, path: filePath, contentType: 'application/gzip' }],
+      attachments: [{ filename: fileName, path: filePath, contentType: compressed ? 'application/gzip' : 'application/sql' }],
     });
 
     console.log(`[backup] Sent ${fileName} (${megabytes(size)}) to ${backup.emailTo}`);
@@ -94,7 +108,8 @@ async function runBackup() {
       .catch((mailError) => console.error(`[backup] Could not email the failure: ${mailError.message}`));
     throw error;
   } finally {
-    fs.rm(filePath, { force: true }, () => {});
+    fs.rm(sqlPath, { force: true }, () => {});
+    fs.rm(`${sqlPath}.gz`, { force: true }, () => {});
   }
 }
 

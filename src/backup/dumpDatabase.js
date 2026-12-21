@@ -1,10 +1,9 @@
 /**
- * Writes the whole database as a gzipped .sql file (tables, then their rows),
+ * Writes the whole database as a plain .sql file (tables, then their rows),
  * the same kind of file mysqldump makes, without needing mysqldump installed.
- * Restore with:  gunzip -c backup.sql.gz | mysql -u USER -p DB_NAME
+ * Restore by importing it in MySQL Workbench / phpMyAdmin, or:  mysql -u USER -p DB_NAME < backup.sql
  */
 const fs = require('fs');
-const zlib = require('zlib');
 const { pipeline } = require('stream/promises');
 const { Readable } = require('stream');
 const mysql = require('mysql2/promise');
@@ -83,11 +82,11 @@ async function* sqlLines(connection) {
   await connection.query('COMMIT');
 }
 
-/** Dumps the database into `filePath` (gzipped). */
+/** Dumps the database into `filePath` as plain SQL text. */
 async function dumpDatabase(filePath) {
   const connection = await openConnection();
   try {
-    await pipeline(Readable.from(sqlLines(connection)), zlib.createGzip({ level: 9 }), fs.createWriteStream(filePath));
+    await pipeline(Readable.from(sqlLines(connection)), fs.createWriteStream(filePath));
   } finally {
     await connection.end();
   }
