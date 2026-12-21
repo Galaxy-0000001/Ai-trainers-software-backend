@@ -26,7 +26,7 @@ async function create(req, res) {
 }
 
 async function update(req, res) {
-  const trainer = await trainerService.updateTrainer(Number(req.params.trainerId), req.body);
+  const trainer = await trainerService.updateTrainer(Number(req.params.trainerId), req.body, req.user);
   res.json(trainer);
 }
 

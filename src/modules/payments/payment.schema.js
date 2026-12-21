@@ -43,8 +43,12 @@ function checkWeekRange(payment, ctx) {
 }
 
 function checkPaymentFields(payment, ctx) {
-  if (payment.withdrawalAmount === null && payment.withdrawalAmountInr === null) {
-    ctx.addIssue({ code: 'custom', path: ['withdrawalAmountInr'], message: 'Enter the INR withdrawal amount' });
+  if (
+    payment.withdrawalAmount === null &&
+    payment.withdrawalAmountInr === null &&
+    payment.withdrawalAmountUsd === null
+  ) {
+    ctx.addIssue({ code: 'custom', path: ['withdrawalAmountInr'], message: 'Enter a withdrawal amount' });
   }
   if (payment.commissionPercent !== null && payment.commissionPercent > 100) {
     ctx.addIssue({ code: 'custom', path: ['commissionPercent'], message: 'Commission percent cannot exceed 100' });
@@ -85,6 +89,7 @@ const paymentSchema = z
     approvedAmount: optionalAmount('Approved amount'),
     approvedTasks: optionalCount('Total approved tasks'),
     attachmentData,
+    removeAttachment: z.boolean().optional().default(false),
     receivedAmount: optionalAmount('Received amount'),
     receivedDate: optionalDate('Received date'),
     notes: optionalText(255),

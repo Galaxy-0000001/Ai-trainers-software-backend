@@ -43,4 +43,14 @@ const updateTrainerSchema = z.object({
   hirepower: z.preprocess(emptyAccountToNull, existingAccount.nullable().optional()),
 });
 
-module.exports = { createTrainerSchema, updateTrainerSchema };
+const trainerSelfUpdateSchema = z.object({
+  linkedinId: optionalText(255).optional(),
+  greenlite: z.object({
+    password: z.string().max(200).optional().default(''),
+  }).optional(),
+  hirepower: z.object({
+    password: z.string().max(200).optional().default(''),
+  }).optional(),
+});
+
+module.exports = { createTrainerSchema, updateTrainerSchema, trainerSelfUpdateSchema };

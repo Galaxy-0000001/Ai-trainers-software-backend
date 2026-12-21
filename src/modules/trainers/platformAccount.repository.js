@@ -43,6 +43,13 @@ async function updateEmail(db, { trainerId, platform, email }) {
   );
 }
 
+async function updatePassword(db, { trainerId, platform, passwordEncrypted }) {
+  await db.query(
+    'UPDATE trainer_platform_accounts SET password_encrypted = ? WHERE trainer_id = ? AND platform = ?',
+    [passwordEncrypted, trainerId, platform],
+  );
+}
+
 async function remove(db, { trainerId, platform }) {
   await db.query(
     'DELETE FROM trainer_platform_accounts WHERE trainer_id = ? AND platform = ?',
@@ -50,4 +57,4 @@ async function remove(db, { trainerId, platform }) {
   );
 }
 
-module.exports = { findByTrainerId, findByPlatformEmail, upsert, updateEmail, remove };
+module.exports = { findByTrainerId, findByPlatformEmail, upsert, updateEmail, updatePassword, remove };

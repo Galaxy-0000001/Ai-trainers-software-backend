@@ -27,6 +27,7 @@ function parseImageData(dataUrl) {
 }
 
 async function saveAttachment(connection, paymentId, dataUrl) {
+  if (!dataUrl) return;
   const image = parseImageData(dataUrl);
   if (!image) return;
   await connection.query(
@@ -35,6 +36,10 @@ async function saveAttachment(connection, paymentId, dataUrl) {
      ON DUPLICATE KEY UPDATE mime_type = VALUES(mime_type), image_data = VALUES(image_data)`,
     [paymentId, image.mimeType, image.imageData],
   );
+}
+
+async function removeAttachment(connection, paymentId) {
+  await connection.query('DELETE FROM payment_attachments WHERE payment_id = ?', [paymentId]);
 }
 
 const nullableNumber = (value) => (value === null || value === undefined ? null : Number(value));
@@ -213,7 +218,11 @@ async function update(paymentId, payment) {
         paymentId,
       ],
     );
-    await saveAttachment(connection, paymentId, payment.attachmentData);
+    if (payment.removeAttachment) {
+      await removeAttachment(connection, paymentId);
+    } else {
+      await saveAttachment(connection, paymentId, payment.attachmentData);
+    }
     await connection.commit();
   } catch (error) {
     await connection.rollback();

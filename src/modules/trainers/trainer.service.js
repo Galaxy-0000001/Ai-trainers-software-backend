@@ -5,7 +5,7 @@
 const { withTransaction } = require('../../config/db');
 const AppError = require('../../utils/AppError');
 const { encrypt, decrypt } = require('../../utils/crypto');
-const { PLATFORMS } = require('../../utils/constants');
+const { PLATFORMS, ROLES } = require('../../utils/constants');
 const trainerRepository = require('./trainer.repository');
 const accountRepository = require('./platformAccount.repository');
 
@@ -70,13 +70,46 @@ async function insertTrainer(db, input) {
   return trainerId;
 }
 
-async function updateTrainer(id, input) {
+async function updateTrainer(id, input, user) {
+  if (user?.role === ROLES.TRAINER) {
+    return updateTrainerSelf(id, input);
+  }
+
   await withTransaction(async (db) => {
     const existing = await trainerRepository.findById(id, db);
     if (!existing) throw AppError.notFound('Trainer not found');
 
     await trainerRepository.update(id, input, db);
     await saveAccounts(db, id, input);
+  });
+  return getTrainer(id);
+}
+
+async function updateTrainerSelf(id, input) {
+  await withTransaction(async (db) => {
+    const existing = await trainerRepository.findById(id, db);
+    if (!existing) throw AppError.notFound('Trainer not found');
+
+    if (Object.prototype.hasOwnProperty.call(input, 'linkedinId')) {
+      await trainerRepository.updateLinkedinId(id, input.linkedinId, db);
+    }
+
+    const accounts = await accountRepository.findByTrainerId(id, db);
+    for (const platform of PLATFORMS) {
+      const password = input[platform]?.password;
+      if (!password) continue;
+
+      const account = accounts.find((item) => item.platform === platform);
+      if (!account) {
+        throw AppError.badRequest(`The ${platform} account has not been set`);
+      }
+
+      await accountRepository.updatePassword(db, {
+        trainerId: id,
+        platform,
+        passwordEncrypted: encrypt(password),
+      });
+    }
   });
   return getTrainer(id);
 }

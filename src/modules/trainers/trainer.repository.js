@@ -17,6 +17,7 @@ function toTrainer(row) {
     optional2: row.optional_2,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    lastPaymentStatus: row.last_payment_status ?? 'no_payment',
   };
 }
 
@@ -42,16 +43,27 @@ async function findAll({ search, status } = {}) {
 
   if (search) {
     const like = `%${search}%`;
-    conditions.push('(trainer_code LIKE ? OR name LIKE ? OR phone LIKE ? OR email LIKE ?)');
+    conditions.push('(t.trainer_code LIKE ? OR t.name LIKE ? OR t.phone LIKE ? OR t.email LIKE ?)');
     params.push(like, like, like, like);
   }
   if (status) {
-    conditions.push('status = ?');
+    conditions.push('t.status = ?');
     params.push(status);
   }
 
   const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
-  const sql = `SELECT * FROM trainers${where} ORDER BY created_at DESC`;
+  const sql = `SELECT t.*,
+    (
+      SELECT CASE
+        WHEN p.commission_paid = 1 THEN 'received'
+        ELSE 'waiting'
+      END
+      FROM payments p
+      WHERE p.trainer_id = t.id
+      ORDER BY p.id DESC
+      LIMIT 1
+    ) AS last_payment_status
+    FROM trainers t${where} ORDER BY t.created_at DESC`;
   const [rows] = await pool.query(sql, params);
   return rows.map(toTrainer);
 }
@@ -82,6 +94,10 @@ async function update(id, trainer, db = pool) {
   );
 }
 
+async function updateLinkedinId(id, linkedinId, db = pool) {
+  await db.query('UPDATE trainers SET linkedin_id = ? WHERE id = ?', [linkedinId, id]);
+}
+
 async function remove(id) {
   const [result] = await pool.query('DELETE FROM trainers WHERE id = ?', [id]);
   return result.affectedRows > 0;
@@ -93,4 +109,4 @@ async function listCodes() {
   return rows.map((row) => row.trainer_code);
 }
 
-module.exports = { listCodes, findAll, findById, create, update, remove };
+module.exports = { listCodes, findAll, findById, create, update, updateLinkedinId, remove };
