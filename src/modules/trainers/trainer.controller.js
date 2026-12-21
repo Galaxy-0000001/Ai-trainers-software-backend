@@ -3,10 +3,11 @@ const trainerService = require('./trainer.service');
 const { TRAINER_STATUSES } = require('../../utils/constants');
 
 async function list(req, res) {
-  const { search, status } = req.query;
+  const { search, status, paymentStatus } = req.query;
   const trainers = await trainerService.listTrainers({
     search: search?.trim(),
     status: TRAINER_STATUSES.includes(status) ? status : undefined,
+    paymentStatus: ['waiting', 'received', 'no_payment'].includes(paymentStatus) ? paymentStatus : undefined,
   });
   res.json(trainers);
 }

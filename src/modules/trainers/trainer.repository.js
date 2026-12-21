@@ -40,7 +40,7 @@ function toColumns(trainer) {
   ];
 }
 
-async function findAll({ search, status } = {}) {
+async function findAll({ search, status, paymentStatus } = {}) {
   const conditions = [];
   const params = [];
 
@@ -68,7 +68,11 @@ async function findAll({ search, status } = {}) {
     ) AS last_payment_status
     FROM trainers t${where} ORDER BY t.id ASC`;
   const [rows] = await pool.query(sql, params);
-  return rows.map(toTrainer);
+  const trainers = rows.map(toTrainer);
+  if (['waiting', 'received', 'no_payment'].includes(paymentStatus)) {
+    return trainers.filter((trainer) => trainer.lastPaymentStatus === paymentStatus);
+  }
+  return trainers;
 }
 
 async function findById(id, db = pool) {
