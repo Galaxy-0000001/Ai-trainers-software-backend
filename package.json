@@ -8,6 +8,7 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "db:migrate": "node scripts/migrate.js",
+    "db:backup": "node scripts/backupDatabase.js",
     "admin:create": "node scripts/createAdmin.js"
   },
   "engines": {
@@ -22,6 +23,8 @@
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.12.1",
     "mysql2": "^3.27.0",
+    "node-cron": "^4.6.0",
+    "nodemailer": "^10.6.10",
     "zod": "^4.6.7"
   },
   "devDependencies": {

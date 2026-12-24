@@ -39,4 +39,16 @@ module.exports = {
   },
 
   encryptionKey: Buffer.from(process.env.ENCRYPTION_KEY, 'hex'),
+
+  /** Daily database backup emailed via SMTP (Gmail by default). Optional: skipped if not set. */
+  backup: {
+    enabled: process.env.BACKUP_ENABLED !== 'false',
+    cron: process.env.BACKUP_CRON || '0 2 * * *', // every day at 02:00
+    timezone: process.env.BACKUP_TIMEZONE || 'Asia/Kolkata',
+    emailTo: process.env.BACKUP_EMAIL_TO,
+    smtpHost: process.env.SMTP_HOST || 'smtp.gmail.com',
+    smtpPort: Number(process.env.SMTP_PORT) || 465,
+    smtpUser: process.env.SMTP_USER,
+    smtpPass: (process.env.SMTP_PASS || '').replace(/\s+/g, ''), // Gmail shows app passwords with spaces
+  },
 };
