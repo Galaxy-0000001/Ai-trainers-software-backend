@@ -21,6 +21,10 @@ function toTrainer(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastPaymentStatus: row.last_payment_status ?? 'no_payment',
+    latestBankReceived: row.latest_received_amount,
+    latestBankReceivedDate: row.latest_received_date,
+    latestCommissionPaid: Boolean(row.latest_commission_paid),
+    latestCommissionAmount: row.latest_commission_amount,
   };
 }
 
@@ -65,7 +69,35 @@ async function findAll({ search, status, paymentStatus } = {}) {
       WHERE p.trainer_id = t.id
       ORDER BY p.id DESC
       LIMIT 1
-    ) AS last_payment_status
+    ) AS last_payment_status,
+    (
+      SELECT p.received_amount
+      FROM payments p
+      WHERE p.trainer_id = t.id
+      ORDER BY p.id DESC
+      LIMIT 1
+    ) AS latest_received_amount,
+    (
+      SELECT p.received_date
+      FROM payments p
+      WHERE p.trainer_id = t.id
+      ORDER BY p.id DESC
+      LIMIT 1
+    ) AS latest_received_date,
+    (
+      SELECT p.commission_paid
+      FROM payments p
+      WHERE p.trainer_id = t.id
+      ORDER BY p.id DESC
+      LIMIT 1
+    ) AS latest_commission_paid,
+    (
+      SELECT p.commission_amount
+      FROM payments p
+      WHERE p.trainer_id = t.id
+      ORDER BY p.id DESC
+      LIMIT 1
+    ) AS latest_commission_amount
     FROM trainers t${where} ORDER BY t.id ASC`;
   const [rows] = await pool.query(sql, params);
   const trainers = rows.map(toTrainer);
