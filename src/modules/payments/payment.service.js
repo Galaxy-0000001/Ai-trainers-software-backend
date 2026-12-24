@@ -50,16 +50,9 @@ function withoutAdminOnlyFields(input, source) {
   return { ...input, ...kept };
 }
 
-function requireWithdrawalAmount(input) {
-  if (input.withdrawalAmount === null || input.withdrawalAmount === undefined) {
-    throw AppError.badRequest('Enter the INR withdrawal amount');
-  }
-}
-
 async function addPayment(trainerId, input, user) {
   let payment = withAmounts(input);
-  if (isAdmin(user)) requireWithdrawalAmount(payment);
-  else payment = withoutAdminOnlyFields(payment, null);
+  if (!isAdmin(user)) payment = withoutAdminOnlyFields(payment, null);
   const paymentId = await paymentRepository.create(trainerId, payment);
   return findNumbered(trainerId, paymentId);
 }
@@ -67,8 +60,7 @@ async function addPayment(trainerId, input, user) {
 async function updatePayment(trainerId, paymentId, input, user) {
   const current = await findOrFail(trainerId, paymentId);
   let update = input;
-  if (isAdmin(user)) requireWithdrawalAmount(update);
-  else update = withoutAdminOnlyFields(input, current);
+  if (!isAdmin(user)) update = withoutAdminOnlyFields(input, current);
   await paymentRepository.update(paymentId, update);
   return paymentRepository.findById(trainerId, paymentId);
 }
