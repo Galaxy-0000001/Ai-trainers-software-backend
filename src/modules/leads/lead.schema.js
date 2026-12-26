@@ -13,8 +13,18 @@ const leadSchema = z.object({
   email: email(),
   phone: optionalText(20),
   linkedinId: optionalText(255),
+  referralName: optionalText(100),
   status: z.preprocess((value) => value || null, z.enum(LEAD_STATUSES, { error: 'Choose a status from the list' }).nullable()),
   password: optionalPassword,
 });
 
-module.exports = { leadSchema };
+const leadRegistrationSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(100),
+  email: email(),
+  phone: optionalText(20),
+  linkedinId: optionalText(255),
+  referralName: optionalText(100),
+  password: z.string().min(6, 'Password must be at least 6 characters').max(100),
+});
+
+module.exports = { leadSchema, leadRegistrationSchema };

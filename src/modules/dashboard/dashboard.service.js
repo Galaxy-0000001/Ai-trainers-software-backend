@@ -35,7 +35,7 @@ async function getDashboard() {
   const months = lastMonths(MONTHS);
   const fromDate = `${months[0]}-01`;
 
-  const [statusRows, typeRows, leads, payments, monthlyMoney, newTrainers, newLeads, topEarners, commissionDue, projects] =
+  const [statusRows, typeRows, leads, payments, monthlyMoney, newTrainers, newLeads, topEarners, commissionDue, projects, needsYouToday] =
     await Promise.all([
       repository.countTrainersBy('status'),
       repository.countTrainersBy('role'),
@@ -47,6 +47,7 @@ async function getDashboard() {
       repository.topEarners(),
       repository.commissionDue(),
       repository.projectTotals(),
+      repository.needsYouToday(),
     ]);
 
   const trainersByStatus = countsFor(TRAINER_STATUSES, statusRows);
@@ -79,6 +80,7 @@ async function getDashboard() {
     },
     topEarners,
     commissionDue,
+    needsYouToday,
   };
 }
 

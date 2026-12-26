@@ -26,6 +26,26 @@ async function paymentTotals() {
   return { ...row, awaitingCommissionCount: Number(row.awaitingCommissionCount) };
 }
 
+async function needsYouToday() {
+  const [[row]] = await pool.query(
+    `SELECT
+       COALESCE(SUM(p.approved_amount IS NOT NULL AND p.received_amount IS NULL), 0) AS paymentsToFollowUp,
+       COALESCE(SUM(t.check_in_status = 'pending'), 0) AS checkInsDue
+     FROM trainers t
+     LEFT JOIN payments p ON p.id = (
+       SELECT latest.id
+       FROM payments latest
+       WHERE latest.trainer_id = t.id
+       ORDER BY latest.id DESC
+       LIMIT 1
+     )`,
+  );
+  return {
+    paymentsToFollowUp: Number(row.paymentsToFollowUp),
+    checkInsDue: Number(row.checkInsDue),
+  };
+}
+
 /**
  * Money per month since `fromDate` ('YYYY-MM-01'). A payment counts in the month
  * of its withdrawal date (older entries), else its bank date, else when it was saved.
@@ -113,4 +133,5 @@ module.exports = {
   topEarners,
   commissionDue,
   projectTotals,
+  needsYouToday,
 };

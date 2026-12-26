@@ -8,6 +8,7 @@ function toLead(row) {
     email: row.email,
     phone: row.phone,
     linkedinId: row.linkedin_id,
+    referralName: row.referral_name,
     status: row.status,
     canLogin: Boolean(row.password_hash),
     convertedTrainerId: row.converted_trainer_id,
@@ -27,8 +28,8 @@ async function findAll({ search, status, stage } = {}) {
 
   if (search) {
     const like = `%${search}%`;
-    conditions.push('(name LIKE ? OR email LIKE ? OR phone LIKE ? OR linkedin_id LIKE ?)');
-    params.push(like, like, like, like);
+    conditions.push('(name LIKE ? OR email LIKE ? OR phone LIKE ? OR linkedin_id LIKE ? OR referral_name LIKE ?)');
+    params.push(like, like, like, like, like);
   }
   if (status === 'open') conditions.push('converted_at IS NULL');
   if (status === 'converted') conditions.push('converted_at IS NOT NULL');
@@ -54,10 +55,15 @@ async function findForLogin(email) {
   return rows[0] ? { ...toLead(rows[0]), passwordHash: rows[0].password_hash } : null;
 }
 
+async function findByEmail(email) {
+  const [rows] = await pool.query('SELECT id FROM leads WHERE email = ?', [email]);
+  return rows[0] || null;
+}
+
 async function create(lead, passwordHash) {
   const [result] = await pool.query(
-    'INSERT INTO leads (name, email, phone, linkedin_id, status, password_hash) VALUES (?, ?, ?, ?, ?, ?)',
-    [lead.name, lead.email, lead.phone, lead.linkedinId, lead.status, passwordHash],
+    'INSERT INTO leads (name, email, phone, linkedin_id, referral_name, status, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [lead.name, lead.email, lead.phone, lead.linkedinId, lead.referralName, lead.status, passwordHash],
   );
   return result.insertId;
 }
@@ -65,10 +71,10 @@ async function create(lead, passwordHash) {
 /** passwordHash undefined = keep the current password. */
 async function update(id, lead, passwordHash) {
   await pool.query(
-    `UPDATE leads SET name = ?, email = ?, phone = ?, linkedin_id = ?, status = ?,
+    `UPDATE leads SET name = ?, email = ?, phone = ?, linkedin_id = ?, referral_name = ?, status = ?,
        password_hash = COALESCE(?, password_hash)
      WHERE id = ?`,
-    [lead.name, lead.email, lead.phone, lead.linkedinId, lead.status, passwordHash ?? null, id],
+    [lead.name, lead.email, lead.phone, lead.linkedinId, lead.referralName, lead.status, passwordHash ?? null, id],
   );
 }
 
@@ -83,4 +89,4 @@ async function remove(id) {
   await pool.query('DELETE FROM leads WHERE id = ?', [id]);
 }
 
-module.exports = { findAll, findById, findForLogin, create, update, markConverted, remove };
+module.exports = { findAll, findById, findForLogin, findByEmail, create, update, markConverted, remove };

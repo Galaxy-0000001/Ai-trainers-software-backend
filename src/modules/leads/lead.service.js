@@ -8,6 +8,7 @@ const { withTransaction } = require('../../config/db');
 const AppError = require('../../utils/AppError');
 const trainerService = require('../trainers/trainer.service');
 const leadRepository = require('./lead.repository');
+const { LEAD_STATUSES } = require('../../utils/constants');
 
 async function listLeads(filters) {
   return leadRepository.findAll(filters);
@@ -23,6 +24,31 @@ const hashPassword = (password) => (password ? bcrypt.hash(password, 10) : null)
 
 async function createLead(input) {
   const id = await leadRepository.create(input, await hashPassword(input.password));
+  return getLead(id);
+}
+
+async function registerLead(input) {
+  const email = input.email.trim().toLowerCase();
+  if (await leadRepository.findByEmail(email)) {
+    throw AppError.badRequest('A lead with this email already exists');
+  }
+
+  let id;
+  try {
+    id = await leadRepository.create(
+      {
+        ...input,
+        email,
+        status: LEAD_STATUSES[0],
+      },
+      await hashPassword(input.password),
+    );
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      throw AppError.badRequest('A lead with this email already exists');
+    }
+    throw error;
+  }
   return getLead(id);
 }
 
@@ -53,4 +79,4 @@ async function convertLead(id, trainerInput) {
   return trainerService.getTrainer(trainerId);
 }
 
-module.exports = { listLeads, getLead, createLead, updateLead, deleteLead, convertLead };
+module.exports = { listLeads, getLead, createLead, registerLead, updateLead, deleteLead, convertLead };

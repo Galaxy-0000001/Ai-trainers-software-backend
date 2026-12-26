@@ -49,7 +49,7 @@ async function loginTrainer({ email, password }) {
 }
 
 async function loginLead({ email, password }) {
-  const lead = await leadRepository.findForLogin(email);
+  const lead = await leadRepository.findForLogin(email.trim().toLowerCase());
   const valid = lead?.passwordHash && (await bcrypt.compare(password, lead.passwordHash));
   if (!valid) throw AppError.unauthorized(WRONG_LOGIN);
   if (lead.isConverted) {
