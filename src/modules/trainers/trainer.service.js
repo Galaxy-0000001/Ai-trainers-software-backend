@@ -9,8 +9,8 @@ const { PLATFORMS, ROLES } = require('../../utils/constants');
 const trainerRepository = require('./trainer.repository');
 const accountRepository = require('./platformAccount.repository');
 
-async function listTrainers({ search, status, paymentStatus }) {
-  return trainerRepository.findAll({ search, status, paymentStatus });
+async function listTrainers({ search, status, paymentStatus, weekCovered, weekStart, weekEnd }) {
+  return trainerRepository.findAll({ search, status, paymentStatus, weekCovered, weekStart, weekEnd });
 }
 
 /** Trainer + their platform logins (passwords decrypted for display). */

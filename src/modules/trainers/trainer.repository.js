@@ -25,6 +25,8 @@ function toTrainer(row) {
     latestBankReceivedDate: row.latest_received_date,
     latestCommissionPaid: Boolean(row.latest_commission_paid),
     latestCommissionAmount: row.latest_commission_amount,
+    latestWeekStartDate: row.latest_week_start_date,
+    latestWeekEndDate: row.latest_week_end_date,
   };
 }
 
@@ -44,7 +46,7 @@ function toColumns(trainer) {
   ];
 }
 
-async function findAll({ search, status, paymentStatus } = {}) {
+async function findAll({ search, status, paymentStatus, weekCovered, weekStart, weekEnd } = {}) {
   const conditions = [];
   const params = [];
 
@@ -56,6 +58,25 @@ async function findAll({ search, status, paymentStatus } = {}) {
   if (status) {
     conditions.push('t.status = ?');
     params.push(status);
+  }
+  if (weekCovered || (weekStart && weekEnd)) {
+    conditions.push("t.status = 'work_assigned'");
+    const operator = weekCovered === 'not_covered' ? 'NOT EXISTS' : 'EXISTS';
+    const weekConditions = [
+      'pw.trainer_id = t.id',
+      'pw.week_start_date IS NOT NULL',
+      'pw.week_end_date IS NOT NULL',
+    ];
+    const weekParams = [];
+    if (weekStart && weekEnd) {
+      weekConditions.push('pw.week_start_date = ?', 'pw.week_end_date = ?');
+      weekParams.push(weekStart, weekEnd);
+    }
+    conditions.push(`${operator} (
+      SELECT 1 FROM payments pw
+      WHERE ${weekConditions.join(' AND ')}
+    )`);
+    params.push(...weekParams);
   }
 
   const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
@@ -97,7 +118,25 @@ async function findAll({ search, status, paymentStatus } = {}) {
       WHERE p.trainer_id = t.id
       ORDER BY p.id DESC
       LIMIT 1
-    ) AS latest_commission_amount
+    ) AS latest_commission_amount,
+    (
+      SELECT p.week_start_date
+      FROM payments p
+      WHERE p.trainer_id = t.id
+        AND p.week_start_date IS NOT NULL
+        AND p.week_end_date IS NOT NULL
+      ORDER BY p.id DESC
+      LIMIT 1
+    ) AS latest_week_start_date,
+    (
+      SELECT p.week_end_date
+      FROM payments p
+      WHERE p.trainer_id = t.id
+        AND p.week_start_date IS NOT NULL
+        AND p.week_end_date IS NOT NULL
+      ORDER BY p.id DESC
+      LIMIT 1
+    ) AS latest_week_end_date
     FROM trainers t${where} ORDER BY t.id ASC`;
   const [rows] = await pool.query(sql, params);
   const trainers = rows.map(toTrainer);
