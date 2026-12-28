@@ -4,6 +4,8 @@ const { optionalAmount, optionalDate, optionalText, count } = require('../../uti
 const optionalCount = (label) =>
   z.preprocess((value) => (value === undefined || value === null || value === '' ? null : value), count(label).nullable());
 
+const WORK_STATUSES = ['this_week', 'not_done', 'work_done', 'greenlight'];
+
 /**
  * Commission fields. "Paid" needs an amount; "not paid" clears amount and date
  * but keeps the %, so the commission due can still be worked out.
@@ -16,7 +18,7 @@ const commissionFields = {
 };
 
 function checkCommission(payment, ctx) {
-  if (payment.commissionPaid && payment.commissionAmount === null) {
+  if (payment.workStatus === 'work_done' && payment.commissionPaid && payment.commissionAmount === null) {
     ctx.addIssue({
       code: 'custom',
       path: ['commissionAmount'],
@@ -31,14 +33,17 @@ function clearUnpaidCommission(payment) {
 }
 
 function checkWeekRange(payment, ctx) {
+  if (payment.weekStartDate && payment.weekEndDate && payment.weekEndDate < payment.weekStartDate) {
+    ctx.addIssue({ code: 'custom', path: ['weekEndDate'], message: 'Week end date must be on or after the start date' });
+    return;
+  }
+  if (payment.workStatus !== 'work_done') return;
+
   if (payment.weekStartDate && !payment.weekEndDate) {
     ctx.addIssue({ code: 'custom', path: ['weekEndDate'], message: 'Enter the week end date' });
   }
   if (!payment.weekStartDate && payment.weekEndDate) {
     ctx.addIssue({ code: 'custom', path: ['weekStartDate'], message: 'Enter the week start date' });
-  }
-  if (payment.weekStartDate && payment.weekEndDate && payment.weekEndDate < payment.weekStartDate) {
-    ctx.addIssue({ code: 'custom', path: ['weekEndDate'], message: 'Week end date must be on or after the start date' });
   }
 }
 
@@ -73,6 +78,7 @@ const paymentSchema = z
     dollarPrice: optionalAmount('Dollar price'),
     exchangeRate: optionalAmount('Exchange rate'),
     tasksPaid: optionalCount('Paid tasks'),
+    workStatus: z.enum(WORK_STATUSES).default('work_done'),
     withdrawalDate: optionalDate('Withdrawal date'),
     weekStartDate: optionalDate('Week start date'),
     weekEndDate: optionalDate('Week end date'),

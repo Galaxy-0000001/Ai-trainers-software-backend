@@ -27,6 +27,7 @@ function toTrainer(row) {
     latestCommissionAmount: row.latest_commission_amount,
     latestWeekStartDate: row.latest_week_start_date,
     latestWeekEndDate: row.latest_week_end_date,
+    latestWorkStatus: row.latest_work_status,
   };
 }
 
@@ -136,7 +137,14 @@ async function findAll({ search, status, paymentStatus, weekCovered, weekStart, 
         AND p.week_end_date IS NOT NULL
       ORDER BY p.id DESC
       LIMIT 1
-    ) AS latest_week_end_date
+    ) AS latest_week_end_date,
+    (
+      SELECT p.work_status
+      FROM payments p
+      WHERE p.trainer_id = t.id
+      ORDER BY p.id DESC
+      LIMIT 1
+    ) AS latest_work_status
     FROM trainers t${where} ORDER BY t.id ASC`;
   const [rows] = await pool.query(sql, params);
   const trainers = rows.map(toTrainer);

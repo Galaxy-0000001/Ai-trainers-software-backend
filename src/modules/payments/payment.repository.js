@@ -54,6 +54,7 @@ function toPayment(row) {
     withdrawalDate: row.withdrawal_date,
     exchangeRate: row.exchange_rate,
     tasksPaid: row.tasks_paid,
+    workStatus: row.work_status,
     weekStartDate: row.week_start_date,
     weekEndDate: row.week_end_date,
     approvedDate: row.approved_date,
@@ -137,16 +138,17 @@ async function create(trainerId, payment) {
     await connection.beginTransaction();
     const [result] = await connection.query(
       `INSERT INTO payments
-       (trainer_id, withdrawal_amount, withdrawal_amount_usd, exchange_rate, tasks_paid, withdrawal_date,
+       (trainer_id, withdrawal_amount, withdrawal_amount_usd, exchange_rate, tasks_paid, work_status, withdrawal_date,
         week_start_date, week_end_date, approved_date, approved_amount_usd, approved_exchange_rate, approved_amount, approved_tasks, received_amount, received_date, commission_paid, commission_percent,
         commission_amount, commission_paid_date, notes)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)` ,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)` ,
       [
         trainerId,
         payment.withdrawalAmount,
         payment.withdrawalAmountUsd,
         payment.exchangeRate,
         payment.tasksPaid,
+        payment.workStatus,
         payment.withdrawalDate,
         payment.weekStartDate,
         payment.weekEndDate,
@@ -181,7 +183,7 @@ async function update(paymentId, payment) {
     await connection.beginTransaction();
     await connection.query(
       `UPDATE payments SET
-       withdrawal_amount = ?, withdrawal_amount_usd = ?, exchange_rate = ?, tasks_paid = ?, withdrawal_date = ?,
+       withdrawal_amount = ?, withdrawal_amount_usd = ?, exchange_rate = ?, tasks_paid = ?, work_status = ?, withdrawal_date = ?,
       week_start_date = ?, week_end_date = ?, approved_date = ?, approved_amount_usd = ?, approved_exchange_rate = ?, approved_amount = ?, approved_tasks = ?, received_amount = ?, received_date = ?, commission_paid = ?,
        commission_percent = ?, commission_amount = ?,
        commission_paid_date = ?, notes = ?
@@ -191,6 +193,7 @@ async function update(paymentId, payment) {
         payment.withdrawalAmountUsd,
         payment.exchangeRate,
         payment.tasksPaid,
+        payment.workStatus,
         payment.withdrawalDate,
         payment.weekStartDate,
         payment.weekEndDate,
