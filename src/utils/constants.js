@@ -21,6 +21,16 @@ module.exports = {
     'project_assigned',
     'work_started',
   ],
+  HOSPITAL_LEAD_STATUSES: [
+    'new',
+    'message',
+    'meeting',
+    'ready_for_project',
+    'deal_sign',
+    'deal_close',
+    'not_deal',
+    'hold',
+  ],
   TRAINER_TYPES: ['tasker', 'reviewer', 'both'],
   /** A trainer's journey, in order. The last two are "no longer working". */
   TRAINER_STATUSES: [

@@ -9,6 +9,7 @@ const leadRoutes = require('./modules/leads/lead.routes');
 const dashboardRoutes = require('./modules/dashboard/dashboard.routes');
 const noteRoutes = require('./modules/notes/note.routes');
 const whatsappTemplateRoutes = require('./modules/whatsappTemplates/whatsappTemplate.routes');
+const hospitalLeadRoutes = require('./modules/hospitalLeads/hospitalLead.routes');
 
 const router = Router();
 
@@ -22,6 +23,7 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/notes', noteRoutes);
 router.use('/whatsapp-templates', whatsappTemplateRoutes);
 router.use('/leads', leadRoutes);
+router.use('/hospital-leads', hospitalLeadRoutes);
 router.use('/trainers/:trainerId/payments', paymentRoutes);
 router.use('/trainers/:trainerId/projects', projectRoutes);
 router.use('/trainers', trainerRoutes);
